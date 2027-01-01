@@ -11,7 +11,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "LastUplink.h"
 
-ALastUplinkCharacter::ALastUplinkCharacter()
+ALastUplinkCharacter::ALastUplinkCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
 {
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);

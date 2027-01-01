@@ -51,7 +51,7 @@ protected:
 	class UInputAction* MouseLookAction;
 	
 public:
-	ALastUplinkCharacter();
+	ALastUplinkCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 protected:
 

@@ -1,0 +1,138 @@
+// The networked player: health, guns and shooting. The owner predicts its own shots, the host decides every hit.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "LastUplinkCharacter.h"
+#include "Engine/NetSerialization.h"
+#include "UplinkCharacter.generated.h"
+
+class UMaterialInterface;
+class UPointLightComponent;
+class USoundAttenuation;
+class UStaticMesh;
+class UUplinkMovementComponent;
+class UUplinkWeaponData;
+
+UCLASS(abstract)
+class LASTUPLINK_API AUplinkCharacter : public ALastUplinkCharacter
+{
+	GENERATED_BODY()
+
+public:
+	AUplinkCharacter(const FObjectInitializer& ObjectInitializer);
+
+	/** Host only, right after spawning */
+	void InitForRound(uint8 InTeam, const TArray<UUplinkWeaponData*>& Loadout, float InArmour);
+
+	bool IsAlive() const { return Health > 0.f; }
+	float GetHealth() const { return Health; }
+	float GetArmour() const { return Armour; }
+	uint8 GetTeam() const { return Team; }
+	const UUplinkWeaponData* GetWeapon() const;
+	int32 GetAmmo() const { return Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0; }
+	bool IsReloading() const { return ReloadEndTime > 0.0; }
+	bool IsAiming() const;
+	float GetAimAlpha() const { return AimAlpha; }
+
+	void StartFire();
+	void StopFire() { bTriggerHeld = false; }
+	void StartReload();
+	void SwitchWeapon();
+	void SetSprint(bool bOn);
+	void SetAim(bool bOn);
+	void ToggleCrouch();
+
+	virtual void Tick(float DeltaTime) override;
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+	virtual void FellOutOfWorld(const UDamageType& DamageType) override;
+
+protected:
+	UPROPERTY(EditDefaultsOnly, Category = "Input") TObjectPtr<UInputAction> FireAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input") TObjectPtr<UInputAction> AimAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input") TObjectPtr<UInputAction> ReloadAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input") TObjectPtr<UInputAction> SwitchAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input") TObjectPtr<UInputAction> SprintAction;
+	UPROPERTY(EditDefaultsOnly, Category = "Input") TObjectPtr<UInputAction> CrouchAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UStaticMesh> BoxMesh;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UMaterialInterface> TracerMaterial;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UMaterialInterface> ImpactMaterial;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundAttenuation> ShotAttenuation;
+
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void DoAim(float Yaw, float Pitch) override;
+	virtual void DoMove(float Right, float Forward) override;
+	virtual void DoJumpStart() override;
+
+private:
+	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<USkeletalMeshComponent> FirstPersonGun;
+	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<USkeletalMeshComponent> ThirdPersonGun;
+	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<UPointLightComponent> MuzzleFlash;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Health) float Health = 100.f;
+	UPROPERTY(Replicated) float Armour = 0.f;
+	UPROPERTY(Replicated) uint8 Team = 0;
+	UPROPERTY(ReplicatedUsing = OnRep_Weapons) TArray<TObjectPtr<UUplinkWeaponData>> Weapons;
+	UPROPERTY(ReplicatedUsing = OnRep_Slot) uint8 ReplicatedSlot = 0;
+	UPROPERTY(Replicated) bool bReplicatedAiming = false;
+
+	UFUNCTION() void OnRep_Health();
+	UFUNCTION() void OnRep_Weapons();
+	UFUNCTION() void OnRep_Slot();
+
+	// Kept separately by the owner and the host. Reliable RPCs run in order, so the two stay equal,
+	// and the host corrects the owner whenever it refuses a shot.
+	TArray<int32> Ammo;
+	uint8 Slot = 0;
+	double ReloadEndTime = 0.0;
+
+	// Owner only
+	bool bTriggerHeld = false;
+	double NextShotTime = 0.0;
+	int32 ShotSeed = 0;
+	float RecoilToRecover = 0.f;
+	double LastShotTime = 0.0;
+
+	// Host only
+	struct FSnapshot
+	{
+		double Time;
+		FVector Location;
+		float HalfHeight;
+	};
+	TArray<FSnapshot> History;
+	double NextAllowedShot = 0.0;
+
+	float AimAlpha = 0.f;
+	double FlashEndTime = 0.0;
+	bool bDeathShown = false;
+
+	UUplinkMovementComponent* Movement() const;
+	bool CanShootNow() const;
+	void SetSlot(uint8 NewSlot);
+	void ApplyWeaponVisuals();
+	void UpdateReload();
+	void UpdateFiring(float DeltaTime);
+	void UpdateRecoil(float DeltaTime);
+	void UpdateCrouchView(float DeltaTime);
+	void FireOnce();
+	float GetSpreadDegrees() const;
+
+	FSnapshot GetSnapshotAt(double Time) const;
+	void ResolveShot(const FVector& Origin, const FVector& Direction);
+	void TakeShot(float Damage, AUplinkCharacter* Shooter, bool bHead);
+	void Die();
+	void ShowDeath();
+	void PlayShotEffects(const FVector& End, bool bHitWorld);
+	void SpawnBox(const FVector& Location, const FRotator& Rotation, const FVector& SizeCm, UMaterialInterface* Material, float Life) const;
+
+	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize10 Origin, FVector_NetQuantizeNormal Direction, int32 Seed);
+	UFUNCTION(Server, Reliable) void ServerReload();
+	UFUNCTION(Server, Reliable) void ServerSetSlot(uint8 NewSlot);
+	UFUNCTION(Client, Reliable) void ClientCorrectAmmo(uint8 InSlot, int32 InAmmo);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastShot(FVector_NetQuantize End, bool bHitWorld);
+};

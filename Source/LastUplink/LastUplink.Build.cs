@@ -19,15 +19,19 @@ public class LastUplink : ModuleRules
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"UMG",
-			"Slate"
+			"Slate",
+			"SlateCore",
+			"Sockets"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"LastUplink",
-			"LastUplink/Variant_Horror",
-			"LastUplink/Variant_Horror/UI",
+			"LastUplink/Match",
+			"LastUplink/Player",
+			"LastUplink/Weapons",
+			"LastUplink/UI",
 			"LastUplink/Variant_Shooter",
 			"LastUplink/Variant_Shooter/AI",
 			"LastUplink/Variant_Shooter/UI",

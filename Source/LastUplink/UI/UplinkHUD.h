@@ -1,0 +1,27 @@
+// Match HUD drawn on the canvas: score, clock, health, ammo, crosshair and round result.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "UplinkHUD.generated.h"
+
+UCLASS()
+class LASTUPLINK_API AUplinkHUD : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	virtual void DrawHUD() override;
+
+private:
+	float Unit = 1.f;	// one pixel at 1080p
+	FString HostAddress;
+
+	/** Draws text centred on X, with Y as its top, both in 1080p pixels from the screen centre line and top */
+	void Centred(const FString& Text, float X, float Y, float Size, const FLinearColor& Colour);
+	void DrawMatch(const class AUplinkGameState& GS, int32 MyTeam);
+	void DrawPlayer(const class AUplinkCharacter& Character);
+	void DrawTeammates(int32 MyTeam);
+	void DrawCrosshair(const class AUplinkCharacter& Character);
+};
