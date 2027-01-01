@@ -7,9 +7,11 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "SUplinkLoadout.h"
 #include "SUplinkMenu.h"
 #include "UplinkCharacter.h"
 #include "UplinkGameState.h"
+#include "UplinkPlayerState.h"
 
 void AUplinkPlayerController::SetupInputComponent()
 {
@@ -26,6 +28,23 @@ void AUplinkPlayerController::BeginPlay()
 		// The main menu's UI-only mode outlives its level
 		SetShowMouseCursor(false);
 		SetInputMode(FInputModeGameOnly());
+		ServerSetParts(SUplinkLoadout::Load());
+	}
+}
+
+void AUplinkPlayerController::ServerSetParts_Implementation(const TArray<FName>& PartIds)
+{
+	AUplinkPlayerState* State = GetPlayerState<AUplinkPlayerState>();
+	const AUplinkGameState* GS = GetWorld()->GetGameState<AUplinkGameState>();
+	if (!State || !GS || PartIds.Num() > 32) // far more than there are mounts
+	{
+		return;
+	}
+	State->PartIds = PartIds;
+	AUplinkCharacter* Me = GetPawn<AUplinkCharacter>();
+	if (Me && Me->IsAlive() && (GS->Phase == EUplinkPhase::Waiting || GS->Phase == EUplinkPhase::Freeze))
+	{
+		Me->SetParts(PartIds);
 	}
 }
 

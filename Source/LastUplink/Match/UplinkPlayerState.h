@@ -15,5 +15,8 @@ public:
 	/** 0 or 1 */
 	UPROPERTY(Replicated) uint8 Team = 0;
 
+	/** Host only: ids of the gun parts this player chose */
+	TArray<FName> PartIds;
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

@@ -7,10 +7,12 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Styling/CoreStyle.h"
+#include "SUplinkLoadout.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -26,11 +28,13 @@ void SUplinkMenu::Construct(const FArguments& Args)
 	if (Args._InMatch)
 	{
 		Add(MakeButton(TEXT("Resume"), FOnClicked::CreateLambda([this]() { OnResume.ExecuteIfBound(); return FReply::Handled(); })));
+		Add(MakeButton(TEXT("Loadout"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 1)));
 		Add(MakeButton(TEXT("Leave match"), FOnClicked::CreateSP(this, &SUplinkMenu::Leave)));
 	}
 	else
 	{
 		Add(MakeButton(TEXT("Practice"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("Practice=1")))));
+		Add(MakeButton(TEXT("Loadout"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 1)));
 		Add(MakeButton(TEXT("Host 1v1"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("listen?TeamSize=1")))));
 		Add(MakeButton(TEXT("Host 2v2"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("listen?TeamSize=2")))));
 		Add(SNew(STextBlock).Text(FText::FromString(TEXT("Host's IP address"))).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)));
@@ -53,7 +57,28 @@ void SUplinkMenu::Construct(const FArguments& Args)
 		.BorderBackgroundColor(FLinearColor(0.01f, 0.012f, 0.015f, Args._InMatch ? 0.6f : 1.f))
 		.HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
-			SNew(SBox).WidthOverride(360.f)[Items]
+			SAssignNew(Pages, SWidgetSwitcher)
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(360.f)[Items]
+			]
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(840.f)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[SNew(SUplinkLoadout).Owner(Args._Owner)]
+					+ SVerticalBox::Slot().AutoHeight().Padding(12.f, 12.f)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Click a part to change it. During a round, changes apply from your next spawn.")))
+						.Font(FCoreStyle::GetDefaultFontStyle("Regular", 13))
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(12.f, 6.f)
+					[
+						MakeButton(TEXT("Back"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 0))
+					]
+				]
+			]
 		]
 	];
 }
@@ -74,6 +99,12 @@ FReply SUplinkMenu::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 		return FReply::Handled();
 	}
 	return FReply::Unhandled();
+}
+
+FReply SUplinkMenu::ShowPage(int32 Page)
+{
+	Pages->SetActiveWidgetIndex(Page);
+	return FReply::Handled();
 }
 
 FReply SUplinkMenu::OpenArena(FString Options)

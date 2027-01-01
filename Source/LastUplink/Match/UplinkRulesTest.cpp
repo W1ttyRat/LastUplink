@@ -1,6 +1,7 @@
 // Automated tests for the match, damage and hit rules. Run with: Automation RunTests LastUplink
 
 #include "Misc/AutomationTest.h"
+#include "Engine/SkeletalMesh.h"
 #include "SUplinkMenu.h"
 #include "UplinkRules.h"
 #include "UplinkWeaponData.h"
@@ -69,6 +70,11 @@ bool FUplinkTimeToKillTest::RunTest(const FString&)
 			continue;
 		}
 		const FUplinkWeaponStats& Stats = Weapon->Stats;
+		int32 SmallestMagazine = Stats.MagazineSize;
+		for (const FUplinkWeaponPart& Option : Weapon->Options)
+		{
+			SmallestMagazine = FMath::Min(SmallestMagazine, Weapon->GetStats({ Option.GetId() }).MagazineSize);
+		}
 		for (const float Target : { MaxHealth, MaxHealth + GearArmour })
 		{
 			const int32 Body = FMath::CeilToInt(Target / ShotDamage(Stats, 0.f, false));
@@ -76,9 +82,44 @@ bool FUplinkTimeToKillTest::RunTest(const FString&)
 			const float Seconds = (Body - 1) / Stats.FireRate;
 			AddInfo(FString::Printf(TEXT("%s vs %.0f HP: %d body shots in %.2f s, %d headshots"), *Weapon->GetName(), Target, Body, Seconds, Head));
 			TestTrue("Body kill takes 0.25 to 0.9 s", Seconds >= 0.25f && Seconds <= 0.9f);
-			TestTrue("One magazine is enough", Body <= Stats.MagazineSize);
+			TestTrue("One magazine is enough", Body <= SmallestMagazine);
 		}
 		TestTrue("Unarmoured headshot kills", ShotDamage(Stats, 0.f, true) >= MaxHealth);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkPartsTest, "LastUplink.Weapons.Parts", UplinkTestFlags)
+bool FUplinkPartsTest::RunTest(const FString&)
+{
+	for (const TCHAR* Path : { TEXT("/Game/Uplink/Weapons/DA_Pistol.DA_Pistol"), TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle") })
+	{
+		const UUplinkWeaponData* Weapon = LoadObject<UUplinkWeaponData>(nullptr, Path);
+		if (!TestNotNull(Path, Weapon) || !TestNotNull("Gun mesh", Weapon->Mesh.Get()))
+		{
+			continue;
+		}
+		TestTrue("Has options", !Weapon->Options.IsEmpty());
+		TestEqual("An unknown part changes nothing", Weapon->GetStats({ FName("NoSuchPart") }).MagazineSize, Weapon->Stats.MagazineSize);
+		TArray<FName> Everything;
+		for (const FUplinkWeaponPart& Option : Weapon->Options)
+		{
+			const FString Name = Option.GetId().ToString();
+			TestFalse(Name + " has a mesh and its own id", Option.GetId().IsNone() || Everything.Contains(Option.GetId()));
+			TestTrue(Name + " fits a mount", Weapon->Mesh->GetRefSkeleton().FindBoneIndex(Option.Mount) != INDEX_NONE);
+			const TArray<float> Less = { Option.RecoilScale, Option.HipSpreadScale, Option.AimTimeScale, Option.ReloadTimeScale, 1.f / Option.MagazineScale, 1.f / Option.RangeScale };
+			TestTrue(Name + " has an upside", Option.bSuppressor || Option.bOptic || FMath::Min<float>(Less) < 1.f);
+			TestTrue(Name + " has a downside", FMath::Max<float>(Less) > 1.f);
+			Everything.Add(Option.GetId());
+		}
+		// Choosing everything still leaves one part on each mount
+		TSet<FName> Mounts;
+		const TArray<FUplinkWeaponPart> Parts = Weapon->GetParts(Everything);
+		for (const FUplinkWeaponPart& Part : Parts)
+		{
+			Mounts.Add(Part.Mount);
+		}
+		TestEqual("One part per mount", Mounts.Num(), Parts.Num());
 	}
 	return true;
 }

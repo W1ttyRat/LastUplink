@@ -31,6 +31,7 @@ namespace
 	const FName GunSocket("HandGrip_R");
 	constexpr double AimTapSeconds = 0.2;		// a shorter right click is a tap
 	constexpr float FocusFOVScale = 0.9f;
+	constexpr float SuppressedVolume = 0.3f;
 	const FVector ReloadOffset(6.f, -12.f, 8.f);	// brings the hands into view
 }
 
@@ -76,6 +77,7 @@ void AUplinkCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AUplinkCharacter, Armour);
 	DOREPLIFETIME(AUplinkCharacter, Team);
 	DOREPLIFETIME(AUplinkCharacter, Weapons);
+	DOREPLIFETIME(AUplinkCharacter, PartIds);
 	DOREPLIFETIME(AUplinkCharacter, ReplicatedSlot);
 	DOREPLIFETIME_CONDITION(AUplinkCharacter, bReplicatedAiming, COND_SkipOwner);
 }
@@ -88,6 +90,12 @@ UUplinkMovementComponent* AUplinkCharacter::Movement() const
 const UUplinkWeaponData* AUplinkCharacter::GetWeapon() const
 {
 	return Weapons.IsValidIndex(Slot) ? Weapons[Slot] : nullptr;
+}
+
+const FUplinkWeaponStats& AUplinkCharacter::GetStats() const
+{
+	static const FUplinkWeaponStats NoGun;
+	return WeaponStats.IsValidIndex(Slot) ? WeaponStats[Slot] : NoGun;
 }
 
 bool AUplinkCharacter::IsAiming() const
@@ -103,9 +111,10 @@ bool AUplinkCharacter::CanShootNow() const
 
 // --- Setup and weapons ---
 
-void AUplinkCharacter::InitForRound(uint8 InTeam, const TArray<UUplinkWeaponData*>& Loadout, float InArmour)
+void AUplinkCharacter::InitForRound(uint8 InTeam, const TArray<UUplinkWeaponData*>& Loadout, const TArray<FName>& InParts, float InArmour)
 {
 	Team = InTeam;
+	PartIds = InParts;
 	Armour = InArmour;
 	Weapons.Reset();
 	for (UUplinkWeaponData* Weapon : Loadout)
@@ -119,15 +128,22 @@ void AUplinkCharacter::InitForRound(uint8 InTeam, const TArray<UUplinkWeaponData
 	OnRep_Weapons();
 }
 
+void AUplinkCharacter::SetParts(const TArray<FName>& InParts)
+{
+	PartIds = InParts;
+	OnRep_Weapons();
+}
+
 void AUplinkCharacter::OnRep_Weapons()
 {
 	Ammo.Reset();
+	WeaponStats.Reset();
 	for (const UUplinkWeaponData* Weapon : Weapons)
 	{
-		Ammo.Add(Weapon ? Weapon->Stats.MagazineSize : 0);
+		WeaponStats.Add(Weapon ? Weapon->GetStats(PartIds) : FUplinkWeaponStats());
+		Ammo.Add(Weapon ? WeaponStats.Last().MagazineSize : 0);
 	}
-	Slot = ReplicatedSlot;
-	ApplyWeaponVisuals();
+	SetSlot(ReplicatedSlot);
 }
 
 void AUplinkCharacter::OnRep_Slot()
@@ -156,17 +172,25 @@ void AUplinkCharacter::ApplyWeaponVisuals()
 		Part->DestroyComponent();
 	}
 	GunParts.Reset();
-	AttachParts(FirstPersonGun, *Weapon);
-	AttachParts(ThirdPersonGun, *Weapon);
+	const TArray<FUplinkWeaponPart> Parts = Weapon->GetParts(PartIds);
+	AttachParts(FirstPersonGun, Parts);
+	AttachParts(ThirdPersonGun, Parts);
+	const FUplinkWeaponPart* Optic = Parts.FindByPredicate([](const FUplinkWeaponPart& Part) { return Part.bOptic; });
+	OpticMount = Optic ? Optic->Mount : NAME_None;
+	if (Optic)
+	{
+		OpticOffset = Optic->SightOffset;
+		OpticRelief = Optic->EyeRelief;
+	}
 	GetFirstPersonMesh()->PlayAnimation(Weapon->IdleAnim, true);
 	GetMesh()->SetAnimInstanceClass(Weapon->ThirdPersonAnim);
 }
 
-void AUplinkCharacter::AttachParts(USkeletalMeshComponent* Gun, const UUplinkWeaponData& Weapon)
+void AUplinkCharacter::AttachParts(USkeletalMeshComponent* Gun, const TArray<FUplinkWeaponPart>& Parts)
 {
-	for (const FUplinkWeaponPart& Part : Weapon.Parts)
+	for (const FUplinkWeaponPart& Part : Parts)
 	{
-		if (!ensureMsgf(Part.Mesh && Gun->DoesSocketExist(Part.Mount), TEXT("%s has a part without a mesh or with an unknown mount %s"), *Weapon.GetName(), *Part.Mount.ToString()))
+		if (!ensureMsgf(Part.Mesh && Gun->DoesSocketExist(Part.Mount), TEXT("%s has a part without a mesh or with an unknown mount %s"), *GetNameSafe(GetWeapon()), *Part.Mount.ToString()))
 		{
 			continue;
 		}
@@ -221,15 +245,15 @@ void AUplinkCharacter::ServerSetSlot_Implementation(uint8 NewSlot)
 void AUplinkCharacter::StartReload()
 {
 	const UUplinkWeaponData* Weapon = GetWeapon();
-	if (!Weapon || IsReloading() || !CanShootNow() || Ammo[Slot] >= Weapon->Stats.MagazineSize)
+	if (!Weapon || IsReloading() || !CanShootNow() || Ammo[Slot] >= GetStats().MagazineSize)
 	{
 		return;
 	}
-	ReloadEndTime = GetWorld()->GetTimeSeconds() + Weapon->Stats.ReloadSeconds;
+	ReloadEndTime = GetWorld()->GetTimeSeconds() + GetStats().ReloadSeconds;
 	if (Weapon->ReloadAnim)
 	{
 		GetFirstPersonMesh()->PlayAnimation(Weapon->ReloadAnim, false);
-		GetFirstPersonMesh()->SetPlayRate(Weapon->ReloadAnim->GetPlayLength() / Weapon->Stats.ReloadSeconds);
+		GetFirstPersonMesh()->SetPlayRate(Weapon->ReloadAnim->GetPlayLength() / GetStats().ReloadSeconds);
 	}
 	ServerReload();
 }
@@ -237,10 +261,10 @@ void AUplinkCharacter::StartReload()
 void AUplinkCharacter::ServerReload_Implementation()
 {
 	const UUplinkWeaponData* Weapon = GetWeapon();
-	if (Weapon && !IsReloading() && IsAlive() && Ammo[Slot] < Weapon->Stats.MagazineSize)
+	if (Weapon && !IsReloading() && IsAlive() && Ammo[Slot] < GetStats().MagazineSize)
 	{
 		// Slightly early, so jitter does not refuse the owner's first shot after reloading
-		ReloadEndTime = GetWorld()->GetTimeSeconds() + Weapon->Stats.ReloadSeconds - ShotTimeTolerance;
+		ReloadEndTime = GetWorld()->GetTimeSeconds() + GetStats().ReloadSeconds - ShotTimeTolerance;
 	}
 }
 
@@ -250,7 +274,7 @@ void AUplinkCharacter::UpdateReload()
 	if (Weapon && IsReloading() && GetWorld()->GetTimeSeconds() >= ReloadEndTime)
 	{
 		ReloadEndTime = 0.0;
-		Ammo[Slot] = Weapon->Stats.MagazineSize;
+		Ammo[Slot] = GetStats().MagazineSize;
 		GetFirstPersonMesh()->PlayAnimation(Weapon->IdleAnim, true);
 	}
 }
@@ -378,13 +402,13 @@ void AUplinkCharacter::UpdateFiring(float DeltaTime)
 		StartReload();
 		return;
 	}
-	const int32 MaxShots = Weapon->Stats.bAutomatic ? Ammo[Slot] : 1;
-	const int32 Shots = UplinkRules::ConsumeShots(GetWorld()->GetTimeSeconds(), DeltaTime, 1.0 / Weapon->Stats.FireRate, NextShotTime, MaxShots);
+	const int32 MaxShots = GetStats().bAutomatic ? Ammo[Slot] : 1;
+	const int32 Shots = UplinkRules::ConsumeShots(GetWorld()->GetTimeSeconds(), DeltaTime, 1.0 / GetStats().FireRate, NextShotTime, MaxShots);
 	for (int32 Shot = 0; Shot < Shots; ++Shot)
 	{
 		FireOnce();
 	}
-	if (Shots > 0 && !Weapon->Stats.bAutomatic)
+	if (Shots > 0 && !GetStats().bAutomatic)
 	{
 		bTriggerHeld = false;
 	}
@@ -393,19 +417,19 @@ void AUplinkCharacter::UpdateFiring(float DeltaTime)
 float AUplinkCharacter::GetSpreadDegrees() const
 {
 	const float MoveAlpha = FMath::Clamp(GetVelocity().Size() / Movement()->MaxWalkSpeed, 0.f, 1.f);
-	return GetWeapon() ? UplinkRules::SpreadDegrees(GetWeapon()->Stats, MoveAlpha, Bloom, FocusAlpha, AimAlpha) : 0.f;
+	return GetWeapon() ? UplinkRules::SpreadDegrees(GetStats(), MoveAlpha, Bloom, FocusAlpha, AimAlpha) : 0.f;
 }
 
 void AUplinkCharacter::AddBloom()
 {
-	const FUplinkWeaponStats& Stats = GetWeapon()->Stats;
+	const FUplinkWeaponStats& Stats = GetStats();
 	Bloom = FMath::Min(Bloom + Stats.BloomPerShot, Stats.BloomMax);
 	LastShotTime = GetWorld()->GetTimeSeconds();
 }
 
 bool AUplinkCharacter::IsFiringPaused() const
 {
-	return GetWeapon() && GetWorld()->GetTimeSeconds() - LastShotTime > 1.3 / GetWeapon()->Stats.FireRate;
+	return GetWeapon() && GetWorld()->GetTimeSeconds() - LastShotTime > 1.3 / GetStats().FireRate;
 }
 
 void AUplinkCharacter::FireOnce()
@@ -419,7 +443,7 @@ void AUplinkCharacter::FireOnce()
 	FRotator View;
 	Player->GetPlayerViewPoint(Origin, View);
 	const FVector Direction = Player->GetControlRotation().Vector();
-	const FUplinkWeaponStats& Stats = GetWeapon()->Stats;
+	const FUplinkWeaponStats& Stats = GetStats();
 	++ShotSeed;
 
 	// Show the shot now, the host's answer comes later
@@ -488,7 +512,7 @@ void AUplinkCharacter::ServerFire_Implementation(FVector_NetQuantize10 Origin, F
 		}
 		return;
 	}
-	NextAllowedShot = FMath::Max(NextAllowedShot, Now) + 1.0 / Weapon->Stats.FireRate;
+	NextAllowedShot = FMath::Max(NextAllowedShot, Now) + 1.0 / GetStats().FireRate;
 	--Ammo[Slot];
 
 	// Trust the owner's eye position only if it is close to ours and not through a wall
@@ -572,7 +596,7 @@ void AUplinkCharacter::ResolveShot(const FVector& Origin, const FVector& Directi
 	MulticastShot(Victim ? Origin + Direction * Distance : End, bHitWorld && !Victim);
 	if (Victim)
 	{
-		Victim->TakeShot(UplinkRules::ShotDamage(GetWeapon()->Stats, Distance, bHead), this, bHead);
+		Victim->TakeShot(UplinkRules::ShotDamage(GetStats(), Distance, bHead), this, bHead);
 	}
 }
 
@@ -612,9 +636,12 @@ void AUplinkCharacter::PlayShotEffects(const FVector& End, bool bHitWorld)
 		return;
 	}
 	const FVector Muzzle = IsLocallyControlled() ? MuzzleFlash->GetComponentLocation() : ThirdPersonGun->GetSocketLocation(FName("Muzzle"));
-	UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound, Muzzle, 1.f, 1.f, 0.f, ShotAttenuation);
-	MuzzleFlash->SetVisibility(true);
-	FlashEndTime = GetWorld()->GetTimeSeconds() + 0.04;
+	UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound, Muzzle, GetStats().bSuppressed ? SuppressedVolume : 1.f, 1.f, 0.f, ShotAttenuation);
+	if (!GetStats().bSuppressed)
+	{
+		MuzzleFlash->SetVisibility(true);
+		FlashEndTime = GetWorld()->GetTimeSeconds() + 0.04;
+	}
 	const FVector Line = End - Muzzle;
 	if (Line.SizeSquared() > FMath::Square(150.f))
 	{
@@ -729,15 +756,14 @@ void AUplinkCharacter::Tick(float DeltaTime)
 	}
 
 	UpdateReload();
-	const float AimSeconds = GetWeapon() ? GetWeapon()->Stats.AimSeconds : 0.2f;
-	const float AimSpeed = 1.f / FMath::Max(AimSeconds, 0.01f);
+	const float AimSpeed = 1.f / FMath::Max(GetStats().AimSeconds, 0.01f);
 	const bool bFocused = IsAiming() || (Movement()->bWantsToAim && !IsReloading());
 	AimAlpha = FMath::FInterpConstantTo(AimAlpha, IsAiming() ? 1.f : 0.f, DeltaTime, AimSpeed);
 	FocusAlpha = FMath::FInterpConstantTo(FocusAlpha, bFocused ? 1.f : 0.f, DeltaTime, AimSpeed);
 	ReloadAlpha = FMath::FInterpConstantTo(ReloadAlpha, IsReloading() ? 1.f : 0.f, DeltaTime, 5.f);
 	if (IsFiringPaused())
 	{
-		Bloom = FMath::Max(0.f, Bloom - GetWeapon()->Stats.BloomRecovery * DeltaTime);
+		Bloom = FMath::Max(0.f, Bloom - GetStats().BloomRecovery * DeltaTime);
 	}
 
 	if (IsLocallyControlled())
@@ -763,7 +789,7 @@ void AUplinkCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 float AUplinkCharacter::GetAimedFOV(float HipFOV) const
 {
 	const float Focused = HipFOV * FMath::Lerp(1.f, FocusFOVScale, FocusAlpha);
-	return GetWeapon() ? FMath::Lerp(Focused, GetWeapon()->Stats.AimFOV, FMath::SmoothStep(0.f, 1.f, AimAlpha)) : HipFOV;
+	return GetWeapon() ? FMath::Lerp(Focused, GetStats().AimFOV, FMath::SmoothStep(0.f, 1.f, AimAlpha)) : HipFOV;
 }
 
 void AUplinkCharacter::UpdateViewmodel(const FMinimalViewInfo& View)
@@ -776,7 +802,8 @@ void AUplinkCharacter::UpdateViewmodel(const FMinimalViewInfo& View)
 	// The gun points along its own Y axis, so turn that onto the view direction. Aiming puts the sights exactly on the view axis.
 	const FQuat GunToView = FRotator(0.f, -90.f, 0.f).Quaternion();
 	const float Aim = FMath::SmoothStep(0.f, 1.f, AimAlpha);
-	const FVector AimOffset = FVector(Weapon->EyeRelief, 0.f, 0.f) - GunToView.RotateVector(Weapon->SightOffset);
+	const FVector Sight = HasOptic() ? FirstPersonGun->GetSocketTransform(OpticMount, RTS_Component).TransformPosition(OpticOffset) : Weapon->SightOffset;
+	const FVector AimOffset = FVector(HasOptic() ? OpticRelief : Weapon->EyeRelief, 0.f, 0.f) - GunToView.RotateVector(Sight);
 	FVector Offset = FMath::Lerp(Weapon->HipOffset, AimOffset, Aim);
 	Offset.X -= GunKick * 2.5f;
 	const float Reload = FMath::SmoothStep(0.f, 1.f, ReloadAlpha);

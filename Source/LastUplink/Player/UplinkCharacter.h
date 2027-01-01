@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "LastUplinkCharacter.h"
 #include "Engine/NetSerialization.h"
+#include "UplinkWeaponData.h"
 #include "UplinkCharacter.generated.h"
 
 class UMaterialInterface;
@@ -13,7 +14,6 @@ class USoundAttenuation;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UUplinkMovementComponent;
-class UUplinkWeaponData;
 
 UCLASS(abstract)
 class LASTUPLINK_API AUplinkCharacter : public ALastUplinkCharacter
@@ -24,13 +24,18 @@ public:
 	AUplinkCharacter(const FObjectInitializer& ObjectInitializer);
 
 	/** Host only, right after spawning */
-	void InitForRound(uint8 InTeam, const TArray<UUplinkWeaponData*>& Loadout, float InArmour);
+	void InitForRound(uint8 InTeam, const TArray<UUplinkWeaponData*>& Loadout, const TArray<FName>& InParts, float InArmour);
+	/** Host only. Rebuilds and reloads the guns, so not for use while a round is being played */
+	void SetParts(const TArray<FName>& InParts);
 
 	bool IsAlive() const { return Health > 0.f; }
 	float GetHealth() const { return Health; }
 	float GetArmour() const { return Armour; }
 	uint8 GetTeam() const { return Team; }
 	const UUplinkWeaponData* GetWeapon() const;
+	/** The current gun's stats with its parts */
+	const FUplinkWeaponStats& GetStats() const;
+	bool HasOptic() const { return !OpticMount.IsNone(); }
 	int32 GetAmmo() const { return Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0; }
 	bool IsReloading() const { return ReloadEndTime > 0.0; }
 	bool IsAiming() const;
@@ -84,6 +89,8 @@ private:
 	UPROPERTY(Replicated) float Armour = 0.f;
 	UPROPERTY(Replicated) uint8 Team = 0;
 	UPROPERTY(ReplicatedUsing = OnRep_Weapons) TArray<TObjectPtr<UUplinkWeaponData>> Weapons;
+	/** Ids of the chosen parts, for every gun together */
+	UPROPERTY(ReplicatedUsing = OnRep_Weapons) TArray<FName> PartIds;
 	UPROPERTY(ReplicatedUsing = OnRep_Slot) uint8 ReplicatedSlot = 0;
 	UPROPERTY(Replicated) bool bReplicatedAiming = false;
 
@@ -94,6 +101,7 @@ private:
 	// Kept separately by the owner and the host. Reliable RPCs run in order, so the two stay equal,
 	// and the host corrects the owner whenever it refuses a shot.
 	TArray<int32> Ammo;
+	TArray<FUplinkWeaponStats> WeaponStats; // one per gun, worked out from PartIds
 	uint8 Slot = 0;
 	double ReloadEndTime = 0.0;
 
@@ -127,12 +135,15 @@ private:
 	float FocusAlpha = 0.f;
 	double FlashEndTime = 0.0;
 	bool bDeathShown = false;
+	FName OpticMount;
+	FVector OpticOffset = FVector::ZeroVector;
+	float OpticRelief = 0.f;
 
 	UUplinkMovementComponent* Movement() const;
 	bool CanShootNow() const;
 	void SetSlot(uint8 NewSlot);
 	void ApplyWeaponVisuals();
-	void AttachParts(USkeletalMeshComponent* Gun, const UUplinkWeaponData& Weapon);
+	void AttachParts(USkeletalMeshComponent* Gun, const TArray<FUplinkWeaponPart>& Parts);
 	void UpdateReload();
 	void UpdateFiring(float DeltaTime);
 	void UpdateRecoil(float DeltaTime);

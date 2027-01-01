@@ -144,7 +144,7 @@ void AUplinkGameMode::SetPlayerDefaults(APawn* PlayerPawn)
 	{
 		Loadout.Add(Rifle);
 	}
-	Character->InitForRound(PlayerState->Team, Loadout, Gear >= 2 ? UplinkRules::GearArmour : 0.f);
+	Character->InitForRound(PlayerState->Team, Loadout, PlayerState->PartIds, Gear >= 2 ? UplinkRules::GearArmour : 0.f);
 }
 
 void AUplinkGameMode::OnCharacterDied(AUplinkCharacter* Victim)
@@ -193,7 +193,7 @@ void AUplinkGameMode::SpawnTarget(const FTransform& Spot)
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (AUplinkCharacter* Target = GetWorld()->SpawnActor<AUplinkCharacter>(DefaultPawnClass, Spot, Params))
 	{
-		Target->InitForRound(1, { Pistol }, 0.f);
+		Target->InitForRound(1, { Pistol }, {}, 0.f);
 	}
 }
 

@@ -157,7 +157,7 @@ void AUplinkHUD::DrawPlayer(const AUplinkCharacter& Character)
 	// Only the player and the host know the ammo count
 	if (const UUplinkWeaponData* Weapon = Character.GetWeapon(); Weapon && Character.GetLocalRole() != ROLE_SimulatedProxy)
 	{
-		Centred(Character.IsReloading() ? TEXT("RELOADING") : FString::Printf(TEXT("%d / %d"), Character.GetAmmo(), Weapon->Stats.MagazineSize),
+		Centred(Character.IsReloading() ? TEXT("RELOADING") : FString::Printf(TEXT("%d / %d"), Character.GetAmmo(), Character.GetStats().MagazineSize),
 			Right, 970.f, Character.IsReloading() ? 36.f : 56.f, Text);
 		Centred(Weapon->DisplayName.ToString().ToUpper(), Right, 1028.f, 22.f, Dim);
 	}
@@ -177,6 +177,12 @@ void AUplinkHUD::DrawCrosshair(const AUplinkCharacter& Character)
 		DrawRect(Text, X + Gap, Y - Width * 0.5f, Length, Width);
 		DrawRect(Text, X - Width * 0.5f, Y - Gap - Length, Width, Length);
 		DrawRect(Text, X - Width * 0.5f, Y + Gap, Width, Length);
+	}
+	else if (Character.HasOptic() && Character.GetAimAlpha() > 0.95f)
+	{
+		// The optic's dot. Aiming puts the optic exactly on the view axis, so the screen centre is inside its window
+		const float Size = 6.f * Unit;
+		DrawRect(FLinearColor(1.f, 0.05f, 0.03f), X - Size * 0.5f, Y - Size * 0.5f, Size, Size);
 	}
 
 	const AUplinkPlayerController* Player = Cast<AUplinkPlayerController>(PlayerOwner);

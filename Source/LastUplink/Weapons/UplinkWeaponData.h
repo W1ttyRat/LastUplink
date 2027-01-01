@@ -47,6 +47,9 @@ struct FUplinkWeaponStats
 
 	UPROPERTY(EditAnywhere) float AimFOV = 70.f;
 	UPROPERTY(EditAnywhere) float AimSeconds = 0.18f;
+
+	/** Quieter shots without a muzzle flash */
+	UPROPERTY(EditAnywhere) bool bSuppressed = false;
 };
 
 /** A swappable part. Its mesh has its origin on the mount point, so any part made for that mount fits. */
@@ -58,6 +61,26 @@ struct FUplinkWeaponPart
 	/** Bone on the gun: Stock, Grip, Magazine, Handguard, Muzzle, Optic or Underbarrel */
 	UPROPERTY(EditAnywhere) FName Mount;
 	UPROPERTY(EditAnywhere) TObjectPtr<UStaticMesh> Mesh;
+	UPROPERTY(EditAnywhere) FText DisplayName;
+
+	/** What the part does to the gun's stats, 1 changes nothing */
+	UPROPERTY(EditAnywhere) float RecoilScale = 1.f;
+	UPROPERTY(EditAnywhere) float HipSpreadScale = 1.f;
+	UPROPERTY(EditAnywhere) float AimTimeScale = 1.f;
+	UPROPERTY(EditAnywhere) float ReloadTimeScale = 1.f;
+	UPROPERTY(EditAnywhere) float MagazineScale = 1.f;
+	UPROPERTY(EditAnywhere) float RangeScale = 1.f;
+	UPROPERTY(EditAnywhere) bool bSuppressor = false;
+
+	/** An optic replaces the gun's own aiming point with this one, measured from the mount */
+	UPROPERTY(EditAnywhere) bool bOptic = false;
+	UPROPERTY(EditAnywhere) FVector SightOffset = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere) float EyeRelief = 20.f;
+
+	/** The mesh name, used to save a choice and send it to the host */
+	FName GetId() const;
+	/** The effects in words, for the loadout menu */
+	FString Describe() const;
 };
 
 UCLASS(BlueprintType)
@@ -72,6 +95,8 @@ public:
 	/** The gun body, and the parts it comes with */
 	UPROPERTY(EditAnywhere) TObjectPtr<USkeletalMesh> Mesh;
 	UPROPERTY(EditAnywhere) TArray<FUplinkWeaponPart> Parts;
+	/** Other parts a player can choose. One replaces the part on the same mount. */
+	UPROPERTY(EditAnywhere) TArray<FUplinkWeaponPart> Options;
 	/** Arms pose while holding the gun */
 	UPROPERTY(EditAnywhere) TObjectPtr<UAnimSequenceBase> IdleAnim;
 	UPROPERTY(EditAnywhere) TSubclassOf<UAnimInstance> ThirdPersonAnim;
@@ -91,4 +116,8 @@ public:
 	UPROPERTY(EditAnywhere) FVector SightOffset = FVector(0.f, 0.f, 12.f);
 	/** Distance from the eye to that point */
 	UPROPERTY(EditAnywhere) float EyeRelief = 25.f;
+
+	/** The gun's parts and stats with the chosen part ids. Ids that are not options of this gun are ignored. */
+	TArray<FUplinkWeaponPart> GetParts(const TArray<FName>& Chosen) const;
+	FUplinkWeaponStats GetStats(const TArray<FName>& Chosen) const;
 };

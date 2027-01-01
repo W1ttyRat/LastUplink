@@ -8,6 +8,7 @@
 class APlayerController;
 class SEditableTextBox;
 class STextBlock;
+class SWidgetSwitcher;
 
 class SUplinkMenu : public SCompoundWidget
 {
@@ -32,9 +33,11 @@ private:
 	FSimpleDelegate OnResume;
 	TSharedPtr<SEditableTextBox> AddressBox;
 	TSharedPtr<STextBlock> MessageText;
+	TSharedPtr<SWidgetSwitcher> Pages;
 
 	TSharedRef<SWidget> MakeButton(const TCHAR* Label, FOnClicked OnClicked) const;
 	FReply OpenArena(FString Options);
 	FReply Join();
+	FReply ShowPage(int32 Page);
 	FReply Leave();
 };

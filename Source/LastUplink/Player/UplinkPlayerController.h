@@ -14,6 +14,9 @@ class LASTUPLINK_API AUplinkPlayerController : public ALastUplinkPlayerControlle
 public:
 	UFUNCTION(Client, Unreliable) void ClientHitConfirmed(bool bHead, bool bKill);
 
+	/** Sends the chosen gun parts to the host. Used right away before a round, otherwise from the next spawn. */
+	UFUNCTION(Server, Reliable) void ServerSetParts(const TArray<FName>& PartIds);
+
 	/** For the HUD */
 	double LastHitTime = -1.0;
 	bool bLastHitHead = false;
