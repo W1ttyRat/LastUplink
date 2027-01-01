@@ -11,6 +11,7 @@ class UMaterialInterface;
 class UPointLightComponent;
 class USoundAttenuation;
 class UStaticMesh;
+class UStaticMeshComponent;
 class UUplinkMovementComponent;
 class UUplinkWeaponData;
 
@@ -34,13 +35,17 @@ public:
 	bool IsReloading() const { return ReloadEndTime > 0.0; }
 	bool IsAiming() const;
 	float GetAimAlpha() const { return AimAlpha; }
+	float GetSpreadDegrees() const;
 
 	void StartFire();
 	void StopFire() { bTriggerHeld = false; }
 	void StartReload();
 	void SwitchWeapon();
 	void SetSprint(bool bOn);
-	void SetAim(bool bOn);
+	/** Right click: hold to tighten the spread, tap to look down the sights and tap again to stop */
+	void PressAim();
+	void ReleaseAim();
+	void SetScope(bool bOn);
 	void ToggleCrouch();
 
 	virtual void Tick(float DeltaTime) override;
@@ -73,6 +78,8 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<USkeletalMeshComponent> ThirdPersonGun;
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<UPointLightComponent> MuzzleFlash;
 
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> GunParts;
+
 	UPROPERTY(ReplicatedUsing = OnRep_Health) float Health = 100.f;
 	UPROPERTY(Replicated) float Armour = 0.f;
 	UPROPERTY(Replicated) uint8 Team = 0;
@@ -94,8 +101,17 @@ private:
 	bool bTriggerHeld = false;
 	double NextShotTime = 0.0;
 	int32 ShotSeed = 0;
+	double AimPressTime = -1.0;
+	FVector2D RecoilToApply = FVector2D::ZeroVector; // yaw, pitch
 	float RecoilToRecover = 0.f;
-	double LastShotTime = 0.0;
+	float LastPitch = 0.f;
+	float GunKick = 0.f;
+	float ReloadAlpha = 0.f;
+	FTransform IdleGrip;
+
+	// Kept by the owner and the host, like the ammo
+	float Bloom = 0.f;
+	double LastShotTime = -1.0;
 
 	// Host only
 	struct FSnapshot
@@ -108,6 +124,7 @@ private:
 	double NextAllowedShot = 0.0;
 
 	float AimAlpha = 0.f;
+	float FocusAlpha = 0.f;
 	double FlashEndTime = 0.0;
 	bool bDeathShown = false;
 
@@ -115,12 +132,16 @@ private:
 	bool CanShootNow() const;
 	void SetSlot(uint8 NewSlot);
 	void ApplyWeaponVisuals();
+	void AttachParts(USkeletalMeshComponent* Gun, const UUplinkWeaponData& Weapon);
 	void UpdateReload();
 	void UpdateFiring(float DeltaTime);
 	void UpdateRecoil(float DeltaTime);
 	void UpdateCrouchView(float DeltaTime);
 	void FireOnce();
-	float GetSpreadDegrees() const;
+	void AddBloom();
+	bool IsFiringPaused() const;
+	float GetAimedFOV(float HipFOV) const;
+	void UpdateViewmodel(const FMinimalViewInfo& View);
 
 	FSnapshot GetSnapshotAt(double Time) const;
 	void ResolveShot(const FVector& Origin, const FVector& Direction);

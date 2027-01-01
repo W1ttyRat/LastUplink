@@ -90,3 +90,12 @@ FVector UplinkRules::Spread(const FVector& Direction, float HalfAngleDegrees, in
 {
 	return FRandomStream(Seed).VRandCone(Direction, FMath::DegreesToRadians(HalfAngleDegrees));
 }
+
+float UplinkRules::SpreadDegrees(const FUplinkWeaponStats& Stats, float MoveAlpha, float Bloom, float FocusAlpha, float AimAlpha)
+{
+	constexpr float FocusScale = 0.45f;
+	constexpr float AimScale = 0.25f;
+	const float Still = FMath::Lerp(Stats.HipSpread * FMath::Lerp(1.f, FocusScale, FocusAlpha), Stats.AimSpread, AimAlpha);
+	const float Scale = FMath::Lerp(FMath::Lerp(1.f, FocusScale, FocusAlpha), AimScale, AimAlpha);
+	return Still + (Stats.MoveSpread * MoveAlpha + Bloom) * Scale;
+}

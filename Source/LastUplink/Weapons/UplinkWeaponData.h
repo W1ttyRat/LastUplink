@@ -7,10 +7,10 @@
 #include "UplinkWeaponData.generated.h"
 
 class UAnimInstance;
-class UAnimMontage;
 class UAnimSequenceBase;
 class USkeletalMesh;
 class USoundBase;
+class UStaticMesh;
 
 USTRUCT(BlueprintType)
 struct FUplinkWeaponStats
@@ -36,12 +36,28 @@ struct FUplinkWeaponStats
 	UPROPERTY(EditAnywhere) float AimSpread = 0.1f;
 	UPROPERTY(EditAnywhere) float MoveSpread = 1.5f;
 
+	/** Degrees of spread each shot adds, the most it can add, and how fast it goes away per second */
+	UPROPERTY(EditAnywhere) float BloomPerShot = 0.5f;
+	UPROPERTY(EditAnywhere) float BloomMax = 2.f;
+	UPROPERTY(EditAnywhere) float BloomRecovery = 6.f;
+
 	/** Degrees of view kick per shot */
 	UPROPERTY(EditAnywhere) float RecoilPitch = 0.9f;
 	UPROPERTY(EditAnywhere) float RecoilYaw = 0.25f;
 
 	UPROPERTY(EditAnywhere) float AimFOV = 70.f;
 	UPROPERTY(EditAnywhere) float AimSeconds = 0.18f;
+};
+
+/** A swappable part. Its mesh has its origin on the mount point, so any part made for that mount fits. */
+USTRUCT(BlueprintType)
+struct FUplinkWeaponPart
+{
+	GENERATED_BODY()
+
+	/** Bone on the gun: Stock, Grip, Magazine, Handguard, Muzzle, Optic or Underbarrel */
+	UPROPERTY(EditAnywhere) FName Mount;
+	UPROPERTY(EditAnywhere) TObjectPtr<UStaticMesh> Mesh;
 };
 
 UCLASS(BlueprintType)
@@ -53,12 +69,23 @@ public:
 	UPROPERTY(EditAnywhere) FText DisplayName;
 	UPROPERTY(EditAnywhere) FUplinkWeaponStats Stats;
 
+	/** The gun body, and the parts it comes with */
 	UPROPERTY(EditAnywhere) TObjectPtr<USkeletalMesh> Mesh;
-	UPROPERTY(EditAnywhere) TSubclassOf<UAnimInstance> FirstPersonAnim;
+	UPROPERTY(EditAnywhere) TArray<FUplinkWeaponPart> Parts;
+	/** Arms pose while holding the gun */
+	UPROPERTY(EditAnywhere) TObjectPtr<UAnimSequenceBase> IdleAnim;
 	UPROPERTY(EditAnywhere) TSubclassOf<UAnimInstance> ThirdPersonAnim;
-	UPROPERTY(EditAnywhere) TObjectPtr<UAnimMontage> FireMontage;
 	UPROPERTY(EditAnywhere) TObjectPtr<UAnimSequenceBase> ReloadAnim;
 	UPROPERTY(EditAnywhere) TObjectPtr<USoundBase> FireSound;
+
+	/** Turns the gun in the right hand so its handguard meets the left hand */
+	UPROPERTY(EditAnywhere) FRotator GripRotation = FRotator::ZeroRotator;
+
+	/** Shows the left arm only while reloading, so it does not cover the view */
+	UPROPERTY(EditAnywhere) bool bHideLeftArm = false;
+
+	/** Where the gun sits on screen when not aiming: forward, right and up from the eye */
+	UPROPERTY(EditAnywhere) FVector HipOffset = FVector(38.f, 13.f, -19.f);
 
 	/** Point the eye lines up with when aiming, in the gun mesh's space */
 	UPROPERTY(EditAnywhere) FVector SightOffset = FVector(0.f, 0.f, 12.f);

@@ -14,22 +14,23 @@ namespace
 	public:
 		bool bSprint = false;
 		bool bAim = false;
+		bool bScope = false;
 
 		virtual void Clear() override
 		{
 			Super::Clear();
-			bSprint = bAim = false;
+			bSprint = bAim = bScope = false;
 		}
 
 		virtual uint8 GetCompressedFlags() const override
 		{
-			return Super::GetCompressedFlags() | (bSprint ? FLAG_Custom_0 : 0) | (bAim ? FLAG_Custom_1 : 0);
+			return Super::GetCompressedFlags() | (bSprint ? FLAG_Custom_0 : 0) | (bAim ? FLAG_Custom_1 : 0) | (bScope ? FLAG_Custom_2 : 0);
 		}
 
 		virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const override
 		{
 			const FUplinkSavedMove* Other = static_cast<const FUplinkSavedMove*>(NewMove.Get());
-			return bSprint == Other->bSprint && bAim == Other->bAim && Super::CanCombineWith(NewMove, InCharacter, MaxDelta);
+			return bSprint == Other->bSprint && bAim == Other->bAim && bScope == Other->bScope && Super::CanCombineWith(NewMove, InCharacter, MaxDelta);
 		}
 
 		virtual void SetMoveFor(ACharacter* C, float InDeltaTime, FVector const& NewAccel, FNetworkPredictionData_Client_Character& ClientData) override
@@ -38,6 +39,7 @@ namespace
 			const UUplinkMovementComponent* Movement = CastChecked<UUplinkMovementComponent>(C->GetCharacterMovement());
 			bSprint = Movement->bWantsToSprint;
 			bAim = Movement->bWantsToAim;
+			bScope = Movement->bWantsToScope;
 		}
 	};
 
@@ -68,7 +70,7 @@ bool UUplinkMovementComponent::IsFrozen() const
 bool UUplinkMovementComponent::IsSprinting() const
 {
 	// Forwards only
-	return bWantsToSprint && !bWantsToAim && !IsCrouching() && UpdatedComponent
+	return bWantsToSprint && !bWantsToAim && !bWantsToScope && !IsCrouching() && UpdatedComponent
 		&& (Acceleration.GetSafeNormal() | UpdatedComponent->GetForwardVector()) > 0.5;
 }
 
@@ -82,7 +84,7 @@ float UUplinkMovementComponent::GetMaxSpeed() const
 	{
 		return SprintSpeed;
 	}
-	return Super::GetMaxSpeed() * (bWantsToAim && !IsCrouching() ? AimSpeedScale : 1.f);
+	return Super::GetMaxSpeed() * ((bWantsToAim || bWantsToScope) && !IsCrouching() ? AimSpeedScale : 1.f);
 }
 
 bool UUplinkMovementComponent::CanAttemptJump() const
@@ -95,6 +97,7 @@ void UUplinkMovementComponent::UpdateFromCompressedFlags(uint8 Flags)
 	Super::UpdateFromCompressedFlags(Flags);
 	bWantsToSprint = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
 	bWantsToAim = (Flags & FSavedMove_Character::FLAG_Custom_1) != 0;
+	bWantsToScope = (Flags & FSavedMove_Character::FLAG_Custom_2) != 0;
 }
 
 FNetworkPredictionData_Client* UUplinkMovementComponent::GetPredictionData_Client() const

@@ -3,7 +3,11 @@
 #include "UplinkHUD.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
-#include "Engine/Font.h"
+#include "CanvasItem.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Styling/CoreStyle.h"
 #include "EngineUtils.h"
 #include "SocketSubsystem.h"
 #include "IPAddress.h"
@@ -26,14 +30,14 @@ namespace
 
 void AUplinkHUD::Centred(const FString& String, float X, float Y, float Size, const FLinearColor& Colour)
 {
-	UFont* Font = GEngine->GetLargeFont();
-	float Width, Height;
-	GetTextSize(String, Width, Height, Font);
-	const float Scale = Size * Unit / FMath::Max(Height, 1.f);
-	const float Left = Canvas->SizeX * 0.5f + X * Unit - Width * Scale * 0.5f;
-	const float Shadow = FMath::Max(1.f, 2.f * Unit);
-	DrawText(String, FLinearColor(0.f, 0.f, 0.f, 0.8f), Left + Shadow, Y * Unit + Shadow, Font, Scale);
-	DrawText(String, Colour, Left, Y * Unit, Font, Scale);
+	// Drawn at its final size and on whole pixels. Scaling a fixed-size font makes it blurry.
+	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", FMath::RoundToInt(Size * Unit * 0.62f));
+	const float Width = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(String, Font).X;
+	const FVector2D Position(FMath::RoundToFloat(Canvas->SizeX * 0.5f + X * Unit - Width * 0.5f), FMath::RoundToFloat(Y * Unit));
+	FCanvasTextItem Item(Position, FText::FromString(String), Font, Colour);
+	Item.Font = GEngine->GetLargeFont(); // not drawn with, but without one the item counts as empty
+	Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.8f));
+	Canvas->DrawItem(Item);
 }
 
 void AUplinkHUD::DrawHUD()
@@ -165,7 +169,10 @@ void AUplinkHUD::DrawCrosshair(const AUplinkCharacter& Character)
 	const float Y = Canvas->SizeY * 0.5f;
 	if (Character.GetAimAlpha() < 0.5f)
 	{
-		const float Gap = 7.f * Unit, Length = 9.f * Unit, Width = 2.f * Unit;
+		// The gap is the real spread cone, so what you see is where shots can land
+		const float HalfFOV = FMath::DegreesToRadians(PlayerOwner->PlayerCameraManager->GetFOVAngle() * 0.5f);
+		const float Cone = FMath::Tan(FMath::DegreesToRadians(Character.GetSpreadDegrees())) / FMath::Tan(HalfFOV) * X;
+		const float Gap = FMath::Max(3.f * Unit, Cone), Length = 9.f * Unit, Width = 2.f * Unit;
 		DrawRect(Text, X - Gap - Length, Y - Width * 0.5f, Length, Width);
 		DrawRect(Text, X + Gap, Y - Width * 0.5f, Length, Width);
 		DrawRect(Text, X - Width * 0.5f, Y - Gap - Length, Width, Length);

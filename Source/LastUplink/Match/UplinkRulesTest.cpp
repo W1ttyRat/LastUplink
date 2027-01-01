@@ -138,6 +138,11 @@ bool FUplinkMiscTest::RunTest(const FString&)
 		bInside &= (Spread(Forward, 2.f, Seed) | Forward) >= FMath::Cos(FMath::DegreesToRadians(2.01f));
 	}
 	TestTrue("Spread stays in its cone", bInside);
+	const FUplinkWeaponStats Stats;
+	const float Hip = SpreadDegrees(Stats, 0.5f, 1.f, 0.f, 0.f);
+	const float Focused = SpreadDegrees(Stats, 0.5f, 1.f, 1.f, 0.f);
+	TestTrue("Holding right click tightens the spread, aiming tightens it more", Hip > Focused && Focused > SpreadDegrees(Stats, 0.5f, 1.f, 1.f, 1.f));
+	TestEqual("Hip spread adds up", Hip, Stats.HipSpread + Stats.MoveSpread * 0.5f + 1.f);
 
 	TestTrue("IPv4 with port", SUplinkMenu::IsValidAddress(TEXT("192.168.1.20:7777")));
 	TestFalse("Travel options are refused", SUplinkMenu::IsValidAddress(TEXT("1.2.3.4?game=x")));

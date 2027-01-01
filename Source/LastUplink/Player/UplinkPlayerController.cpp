@@ -112,7 +112,7 @@ void AUplinkPlayerController::AutoPlay()
 	if (!GetWorld()->LineTraceTestByChannel(Eye, Target, ECC_Visibility, Query))
 	{
 		SetControlRotation(Aim);
-		Me->SetAim(FMath::Fmod(Time, 4.0) < 2.5);
+		Me->SetScope(FMath::Fmod(Time, 4.0) < 2.5);
 		if (Me->IsCrouched() != (FMath::Fmod(Time + GetUniqueID(), 5.0) < 1.5))
 		{
 			Me->ToggleCrouch();
@@ -122,7 +122,7 @@ void AUplinkPlayerController::AutoPlay()
 		return;
 	}
 	Me->StopFire();
-	Me->SetAim(false);
+	Me->SetScope(false);
 	Me->SetSprint(true);
 	SetControlRotation(FRotator(0.f, Aim.Yaw, 0.f));
 	const FVector Forward = Aim.Vector().GetSafeNormal2D();

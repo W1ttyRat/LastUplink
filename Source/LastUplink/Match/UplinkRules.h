@@ -44,5 +44,8 @@ namespace UplinkRules
 	int32 ConsumeShots(double Now, double DeltaTime, double Interval, double& InOutNextShot, int32 MaxShots);
 
 	/** Direction inside a cone. The same seed gives the same result on client and host. */
+	/** Cone half angle. Focus is holding right click, Aim is looking down the sights, both 0 to 1. */
+	float SpreadDegrees(const FUplinkWeaponStats& Stats, float MoveAlpha, float Bloom, float FocusAlpha, float AimAlpha);
+
 	FVector Spread(const FVector& Direction, float HalfAngleDegrees, int32 Seed);
 }

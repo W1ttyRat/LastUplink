@@ -19,7 +19,10 @@ public:
 
 	/** Player intent, sent to the host inside each move */
 	bool bWantsToSprint = false;
+	/** Right click held: tighter spread */
 	bool bWantsToAim = false;
+	/** Right click tapped: looking down the sights */
+	bool bWantsToScope = false;
 
 	bool IsSprinting() const;
 

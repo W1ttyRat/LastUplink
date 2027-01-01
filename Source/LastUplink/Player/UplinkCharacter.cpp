@@ -2,7 +2,7 @@
 
 #include "UplinkCharacter.h"
 #include "Animation/AnimInstance.h"
-#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
@@ -29,7 +29,9 @@ namespace
 	constexpr double ShotTimeTolerance = 0.2;	// network jitter the host accepts
 	constexpr float OriginTolerance = 200.f;	// how far the owner's eye may be from where the host has it
 	const FName GunSocket("HandGrip_R");
-	const FName ArmsSlot("Arms");
+	constexpr double AimTapSeconds = 0.2;		// a shorter right click is a tap
+	constexpr float FocusFOVScale = 0.9f;
+	const FVector ReloadOffset(6.f, -12.f, 8.f);	// brings the hands into view
 }
 
 AUplinkCharacter::AUplinkCharacter(const FObjectInitializer& ObjectInitializer)
@@ -40,6 +42,10 @@ AUplinkCharacter::AUplinkCharacter(const FObjectInitializer& ObjectInitializer)
 	SetNetUpdateFrequency(60.f);
 	BaseEyeHeight = 78.f;
 	CrouchedEyeHeight = 42.f;
+
+	// The eye sits on the capsule, and the arms are placed in front of it every frame by UpdateViewmodel
+	GetFirstPersonCameraComponent()->SetupAttachment(GetCapsuleComponent());
+	GetFirstPersonCameraComponent()->SetRelativeLocationAndRotation(FVector(0.f, 0.f, BaseEyeHeight), FRotator::ZeroRotator);
 
 	FirstPersonGun = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("First Person Gun"));
 	FirstPersonGun->SetupAttachment(GetFirstPersonMesh(), GunSocket);
@@ -86,7 +92,7 @@ const UUplinkWeaponData* AUplinkCharacter::GetWeapon() const
 
 bool AUplinkCharacter::IsAiming() const
 {
-	return IsAlive() && !IsReloading() && (GetLocalRole() == ROLE_SimulatedProxy ? bReplicatedAiming : Movement()->bWantsToAim);
+	return IsAlive() && !IsReloading() && (GetLocalRole() == ROLE_SimulatedProxy ? bReplicatedAiming : Movement()->bWantsToScope);
 }
 
 bool AUplinkCharacter::CanShootNow() const
@@ -143,27 +149,44 @@ void AUplinkCharacter::ApplyWeaponVisuals()
 	}
 	FirstPersonGun->SetSkeletalMeshAsset(Weapon->Mesh);
 	ThirdPersonGun->SetSkeletalMeshAsset(Weapon->Mesh);
-	GetFirstPersonMesh()->SetAnimInstanceClass(Weapon->FirstPersonAnim);
-	// The template's arm animation only finds these on ShooterCharacter. Without them the gun keeps its spawn direction.
-	if (UAnimInstance* Anim = GetFirstPersonMesh()->GetAnimInstance())
+	FirstPersonGun->SetRelativeRotation(Weapon->GripRotation);
+	ThirdPersonGun->SetRelativeRotation(Weapon->GripRotation);
+	for (UStaticMeshComponent* Part : GunParts)
 	{
-		const auto SetReference = [Anim](const TCHAR* Name, UObject* Value)
-		{
-			if (const FObjectProperty* Property = FindFProperty<FObjectProperty>(Anim->GetClass(), Name); Property && Value->IsA(Property->PropertyClass))
-			{
-				Property->SetObjectPropertyValue_InContainer(Anim, Value);
-			}
-		};
-		SetReference(TEXT("First Person Camera"), GetFirstPersonCameraComponent());
-		SetReference(TEXT("First Person Mesh"), GetFirstPersonMesh());
+		Part->DestroyComponent();
 	}
+	GunParts.Reset();
+	AttachParts(FirstPersonGun, *Weapon);
+	AttachParts(ThirdPersonGun, *Weapon);
+	GetFirstPersonMesh()->PlayAnimation(Weapon->IdleAnim, true);
 	GetMesh()->SetAnimInstanceClass(Weapon->ThirdPersonAnim);
+}
+
+void AUplinkCharacter::AttachParts(USkeletalMeshComponent* Gun, const UUplinkWeaponData& Weapon)
+{
+	for (const FUplinkWeaponPart& Part : Weapon.Parts)
+	{
+		if (!ensureMsgf(Part.Mesh && Gun->DoesSocketExist(Part.Mount), TEXT("%s has a part without a mesh or with an unknown mount %s"), *Weapon.GetName(), *Part.Mount.ToString()))
+		{
+			continue;
+		}
+		UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(this);
+		Component->SetStaticMesh(Part.Mesh);
+		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Component->SetOnlyOwnerSee(Gun->bOnlyOwnerSee);
+		Component->SetOwnerNoSee(Gun->bOwnerNoSee);
+		Component->FirstPersonPrimitiveType = Gun->FirstPersonPrimitiveType;
+		Component->SetupAttachment(Gun, Part.Mount);
+		Component->RegisterComponent();
+		GunParts.Add(Component);
+	}
 }
 
 void AUplinkCharacter::SetSlot(uint8 NewSlot)
 {
 	Slot = NewSlot;
 	ReloadEndTime = 0.0;
+	Bloom = 0.f;
 	ApplyWeaponVisuals();
 }
 
@@ -176,6 +199,7 @@ void AUplinkCharacter::SwitchWeapon()
 	const uint8 NewSlot = (Slot + 1) % Weapons.Num();
 	NextShotTime = GetWorld()->GetTimeSeconds() + SwitchSeconds;
 	bTriggerHeld = false;
+	SetScope(false);
 	if (!HasAuthority())
 	{
 		SetSlot(NewSlot);
@@ -202,10 +226,10 @@ void AUplinkCharacter::StartReload()
 		return;
 	}
 	ReloadEndTime = GetWorld()->GetTimeSeconds() + Weapon->Stats.ReloadSeconds;
-	if (UAnimInstance* Anim = GetFirstPersonMesh()->GetAnimInstance(); Anim && Weapon->ReloadAnim)
+	if (Weapon->ReloadAnim)
 	{
-		const float Rate = Weapon->ReloadAnim->GetPlayLength() / Weapon->Stats.ReloadSeconds;
-		Anim->PlaySlotAnimationAsDynamicMontage(Weapon->ReloadAnim, ArmsSlot, 0.15f, 0.2f, Rate);
+		GetFirstPersonMesh()->PlayAnimation(Weapon->ReloadAnim, false);
+		GetFirstPersonMesh()->SetPlayRate(Weapon->ReloadAnim->GetPlayLength() / Weapon->Stats.ReloadSeconds);
 	}
 	ServerReload();
 }
@@ -227,6 +251,7 @@ void AUplinkCharacter::UpdateReload()
 	{
 		ReloadEndTime = 0.0;
 		Ammo[Slot] = Weapon->Stats.MagazineSize;
+		GetFirstPersonMesh()->PlayAnimation(Weapon->IdleAnim, true);
 	}
 }
 
@@ -243,8 +268,8 @@ void AUplinkCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &AUplinkCharacter::StartReload);
 		Input->BindAction(SwitchAction, ETriggerEvent::Started, this, &AUplinkCharacter::SwitchWeapon);
 		Input->BindAction(CrouchAction, ETriggerEvent::Started, this, &AUplinkCharacter::ToggleCrouch);
-		Input->BindActionValueLambda(AimAction, ETriggerEvent::Started, [this](const FInputActionValue&) { SetAim(true); });
-		Input->BindActionValueLambda(AimAction, ETriggerEvent::Completed, [this](const FInputActionValue&) { SetAim(false); });
+		Input->BindAction(AimAction, ETriggerEvent::Started, this, &AUplinkCharacter::PressAim);
+		Input->BindAction(AimAction, ETriggerEvent::Completed, this, &AUplinkCharacter::ReleaseAim);
 		Input->BindActionValueLambda(SprintAction, ETriggerEvent::Started, [this](const FInputActionValue&) { SetSprint(true); });
 		Input->BindActionValueLambda(SprintAction, ETriggerEvent::Completed, [this](const FInputActionValue&) { SetSprint(false); });
 	}
@@ -257,13 +282,8 @@ void AUplinkCharacter::DoAim(float Yaw, float Pitch)
 		return;
 	}
 	// Keep the crosshair speed on screen the same while zoomed in
-	float Scale = 1.f;
-	if (const UUplinkWeaponData* Weapon = GetWeapon())
-	{
-		const float HipFOV = GetFirstPersonCameraComponent()->FieldOfView;
-		const float FOV = FMath::Lerp(HipFOV, Weapon->Stats.AimFOV, AimAlpha);
-		Scale = FMath::Tan(FMath::DegreesToRadians(FOV / 2.f)) / FMath::Tan(FMath::DegreesToRadians(HipFOV / 2.f));
-	}
+	const float HipFOV = GetFirstPersonCameraComponent()->FieldOfView;
+	const float Scale = FMath::Tan(FMath::DegreesToRadians(GetAimedFOV(HipFOV) / 2.f)) / FMath::Tan(FMath::DegreesToRadians(HipFOV / 2.f));
 	Super::DoAim(Yaw * Scale, Pitch * Scale);
 }
 
@@ -290,12 +310,35 @@ void AUplinkCharacter::SetSprint(bool bOn)
 	if (bOn)
 	{
 		UnCrouch();
+		SetScope(false);
 	}
 }
 
-void AUplinkCharacter::SetAim(bool bOn)
+void AUplinkCharacter::PressAim()
 {
-	Movement()->bWantsToAim = bOn;
+	if (Movement()->bWantsToScope)
+	{
+		SetScope(false);
+		AimPressTime = -1.0;
+		return;
+	}
+	Movement()->bWantsToAim = true;
+	AimPressTime = GetWorld()->GetTimeSeconds();
+}
+
+void AUplinkCharacter::ReleaseAim()
+{
+	Movement()->bWantsToAim = false;
+	if (AimPressTime >= 0.0 && GetWorld()->GetTimeSeconds() - AimPressTime < AimTapSeconds)
+	{
+		SetScope(true);
+	}
+	AimPressTime = -1.0;
+}
+
+void AUplinkCharacter::SetScope(bool bOn)
+{
+	Movement()->bWantsToScope = bOn;
 }
 
 void AUplinkCharacter::ToggleCrouch()
@@ -349,9 +392,20 @@ void AUplinkCharacter::UpdateFiring(float DeltaTime)
 
 float AUplinkCharacter::GetSpreadDegrees() const
 {
-	const FUplinkWeaponStats& Stats = GetWeapon()->Stats;
 	const float MoveAlpha = FMath::Clamp(GetVelocity().Size() / Movement()->MaxWalkSpeed, 0.f, 1.f);
-	return (IsAiming() ? Stats.AimSpread : Stats.HipSpread) + Stats.MoveSpread * MoveAlpha * (IsAiming() ? 0.3f : 1.f);
+	return GetWeapon() ? UplinkRules::SpreadDegrees(GetWeapon()->Stats, MoveAlpha, Bloom, FocusAlpha, AimAlpha) : 0.f;
+}
+
+void AUplinkCharacter::AddBloom()
+{
+	const FUplinkWeaponStats& Stats = GetWeapon()->Stats;
+	Bloom = FMath::Min(Bloom + Stats.BloomPerShot, Stats.BloomMax);
+	LastShotTime = GetWorld()->GetTimeSeconds();
+}
+
+bool AUplinkCharacter::IsFiringPaused() const
+{
+	return GetWeapon() && GetWorld()->GetTimeSeconds() - LastShotTime > 1.3 / GetWeapon()->Stats.FireRate;
 }
 
 void AUplinkCharacter::FireOnce()
@@ -378,28 +432,43 @@ void AUplinkCharacter::FireOnce()
 	if (!HasAuthority())
 	{
 		--Ammo[Slot];
+		AddBloom();
 	}
 	ServerFire(Origin, Direction, ShotSeed);
 
-	FRotator Aim = Player->GetControlRotation();
-	Aim.Pitch = FMath::ClampAngle(Aim.Pitch + Stats.RecoilPitch, -70.f, 80.f);
-	Aim.Yaw += Stats.RecoilYaw * FMath::Sin(ShotSeed * 0.9f);
-	Player->SetControlRotation(Aim);
-	RecoilToRecover += Stats.RecoilPitch;
-	LastShotTime = GetWorld()->GetTimeSeconds();
+	// Mostly up, drifting to one side and then the other, with some randomness. UpdateRecoil turns the view.
+	RecoilToApply.X += Stats.RecoilYaw * (FMath::Sin(ShotSeed * 0.45f) + FMath::FRandRange(-0.6f, 0.6f));
+	RecoilToApply.Y += Stats.RecoilPitch * FMath::FRandRange(0.85f, 1.15f);
+	GunKick = 1.f;
 }
 
 void AUplinkCharacter::UpdateRecoil(float DeltaTime)
 {
-	// Settle half of the kick back down shortly after the last shot
-	if (RecoilToRecover <= 0.f || GetWorld()->GetTimeSeconds() - LastShotTime < 0.15)
+	GunKick = FMath::FInterpTo(GunKick, 0.f, DeltaTime, 14.f);
+
+	FRotator Aim = GetController()->GetControlRotation();
+	const float Pitch = FRotator::NormalizeAxis(Aim.Pitch);
+	// What the player already pulled down does not need to settle
+	RecoilToRecover = FMath::Max(0.f, RecoilToRecover - FMath::Max(0.f, LastPitch - Pitch));
+	LastPitch = Pitch;
+
+	// A fast push instead of a jump
+	const FVector2D Push = RecoilToApply * FMath::Min(1.f, 25.f * DeltaTime);
+	RecoilToApply -= Push;
+	RecoilToRecover += Push.Y * 0.5f; // the other half is for the player to pull down
+	float Settle = 0.f;
+	if (IsFiringPaused())
+	{
+		Settle = FMath::Min(RecoilToRecover, 8.f * DeltaTime);
+		RecoilToRecover -= Settle;
+	}
+	if (Push.IsNearlyZero(1.e-4) && Settle <= 0.f)
 	{
 		return;
 	}
-	const float Step = FMath::Min(RecoilToRecover, 12.f * DeltaTime);
-	RecoilToRecover -= Step;
-	FRotator Aim = GetController()->GetControlRotation();
-	Aim.Pitch -= Step * 0.5f;
+	LastPitch = FMath::Clamp(Pitch + Push.Y - Settle, -70.f, 80.f);
+	Aim.Pitch = LastPitch;
+	Aim.Yaw += Push.X;
 	GetController()->SetControlRotation(Aim);
 }
 
@@ -428,7 +497,9 @@ void AUplinkCharacter::ServerFire_Implementation(FVector_NetQuantize10 Origin, F
 	const bool bOriginOk = FVector::DistSquared(Origin, HostEye) < FMath::Square(OriginTolerance)
 		&& !GetWorld()->LineTraceTestByChannel(HostEye, Origin, ECC_Visibility, Query);
 
-	ResolveShot(bOriginOk ? FVector(Origin) : HostEye, UplinkRules::Spread(FVector(Direction).GetSafeNormal(), GetSpreadDegrees(), Seed));
+	const float SpreadNow = GetSpreadDegrees();
+	AddBloom();
+	ResolveShot(bOriginOk ? FVector(Origin) : HostEye, UplinkRules::Spread(FVector(Direction).GetSafeNormal(), SpreadNow, Seed));
 }
 
 void AUplinkCharacter::ClientCorrectAmmo_Implementation(uint8 InSlot, int32 InAmmo)
@@ -544,11 +615,6 @@ void AUplinkCharacter::PlayShotEffects(const FVector& End, bool bHitWorld)
 	UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound, Muzzle, 1.f, 1.f, 0.f, ShotAttenuation);
 	MuzzleFlash->SetVisibility(true);
 	FlashEndTime = GetWorld()->GetTimeSeconds() + 0.04;
-	if (UAnimInstance* Anim = GetFirstPersonMesh()->GetAnimInstance(); Anim && Weapon->FireMontage)
-	{
-		Anim->Montage_Play(Weapon->FireMontage);
-	}
-
 	const FVector Line = End - Muzzle;
 	if (Line.SizeSquared() > FMath::Square(150.f))
 	{
@@ -620,12 +686,15 @@ void AUplinkCharacter::ShowDeath()
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// Leave the camera where it was, and show the body to everyone including the owner
-	GetFirstPersonMesh()->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+	// Show the body to everyone including the owner
 	GetFirstPersonMesh()->SetVisibility(false);
-	FirstPersonGun->SetVisibility(false);
+	FirstPersonGun->SetVisibility(false, true);
 	GetMesh()->SetOwnerNoSee(false);
 	ThirdPersonGun->SetOwnerNoSee(false);
+	for (UStaticMeshComponent* Part : GunParts)
+	{
+		Part->SetOwnerNoSee(false);
+	}
 	GetMesh()->SetCollisionProfileName(FName("Ragdoll"));
 	GetMesh()->SetSimulatePhysics(true);
 }
@@ -649,7 +718,7 @@ void AUplinkCharacter::Tick(float DeltaTime)
 
 	if (HasAuthority())
 	{
-		bReplicatedAiming = Movement()->bWantsToAim;
+		bReplicatedAiming = Movement()->bWantsToScope;
 		History.Add({ Now, GetActorLocation(), GetCapsuleComponent()->GetScaledCapsuleHalfHeight() });
 		const double Oldest = Now - UplinkRules::MaxRewindSeconds - 0.1;
 		const int32 FirstKept = History.IndexOfByPredicate([Oldest](const FSnapshot& Entry) { return Entry.Time >= Oldest; });
@@ -661,7 +730,15 @@ void AUplinkCharacter::Tick(float DeltaTime)
 
 	UpdateReload();
 	const float AimSeconds = GetWeapon() ? GetWeapon()->Stats.AimSeconds : 0.2f;
-	AimAlpha = FMath::FInterpConstantTo(AimAlpha, IsAiming() ? 1.f : 0.f, DeltaTime, 1.f / FMath::Max(AimSeconds, 0.01f));
+	const float AimSpeed = 1.f / FMath::Max(AimSeconds, 0.01f);
+	const bool bFocused = IsAiming() || (Movement()->bWantsToAim && !IsReloading());
+	AimAlpha = FMath::FInterpConstantTo(AimAlpha, IsAiming() ? 1.f : 0.f, DeltaTime, AimSpeed);
+	FocusAlpha = FMath::FInterpConstantTo(FocusAlpha, bFocused ? 1.f : 0.f, DeltaTime, AimSpeed);
+	ReloadAlpha = FMath::FInterpConstantTo(ReloadAlpha, IsReloading() ? 1.f : 0.f, DeltaTime, 5.f);
+	if (IsFiringPaused())
+	{
+		Bloom = FMath::Max(0.f, Bloom - GetWeapon()->Stats.BloomRecovery * DeltaTime);
+	}
 
 	if (IsLocallyControlled())
 	{
@@ -675,17 +752,65 @@ void AUplinkCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
 	Super::CalcCamera(DeltaTime, OutResult);
 
+	OutResult.FOV = GetAimedFOV(OutResult.FOV);
+	// Also for a teammate we are watching, so every view is first person
+	if (IsAlive())
+	{
+		UpdateViewmodel(OutResult);
+	}
+}
+
+float AUplinkCharacter::GetAimedFOV(float HipFOV) const
+{
+	const float Focused = HipFOV * FMath::Lerp(1.f, FocusFOVScale, FocusAlpha);
+	return GetWeapon() ? FMath::Lerp(Focused, GetWeapon()->Stats.AimFOV, FMath::SmoothStep(0.f, 1.f, AimAlpha)) : HipFOV;
+}
+
+void AUplinkCharacter::UpdateViewmodel(const FMinimalViewInfo& View)
+{
 	const UUplinkWeaponData* Weapon = GetWeapon();
-	if (AimAlpha <= 0.f || !Weapon)
+	if (!Weapon)
 	{
 		return;
 	}
-	// Bring the eye to the sights instead of the gun to the eye, because the camera hangs on the arms mesh
-	const FVector Sight = FirstPersonGun->GetComponentTransform().TransformPosition(Weapon->SightOffset);
-	const FVector AimEye = Sight - OutResult.Rotation.Vector() * Weapon->EyeRelief;
-	const float Alpha = FMath::SmoothStep(0.f, 1.f, AimAlpha);
-	OutResult.Location = FMath::Lerp(OutResult.Location, AimEye, Alpha);
-	OutResult.FOV = FMath::Lerp(OutResult.FOV, Weapon->Stats.AimFOV, Alpha);
+	// The gun points along its own Y axis, so turn that onto the view direction. Aiming puts the sights exactly on the view axis.
+	const FQuat GunToView = FRotator(0.f, -90.f, 0.f).Quaternion();
+	const float Aim = FMath::SmoothStep(0.f, 1.f, AimAlpha);
+	const FVector AimOffset = FVector(Weapon->EyeRelief, 0.f, 0.f) - GunToView.RotateVector(Weapon->SightOffset);
+	FVector Offset = FMath::Lerp(Weapon->HipOffset, AimOffset, Aim);
+	Offset.X -= GunKick * 2.5f;
+	const float Reload = FMath::SmoothStep(0.f, 1.f, ReloadAlpha);
+	Offset += ReloadOffset * Reload;
+	const float Loose = 1.f - Aim;
+	const float Stride = FMath::Clamp(GetVelocity().Size2D() / Movement()->MaxWalkSpeed, 0.f, 1.5f) * (Movement()->IsFalling() ? 0.f : Loose);
+	const float Time = GetWorld()->GetTimeSeconds();
+	Offset += FVector(0.f, FMath::Sin(Time * 8.f) * 0.5f, FMath::Sin(Time * 16.f) * 0.3f) * Stride;
+	const FQuat Kick = FRotator(GunKick * 2.f * Loose, 0.f, 0.f).Quaternion();
+	const FTransform Gun = FTransform(Kick * GunToView, Offset) * FTransform(View.Rotation, View.Location);
+
+	// Hang the arms on the gun. A reload keeps the last idle grip, so its animation can move the gun and bring the hands into view.
+	USkeletalMeshComponent* Arms = GetFirstPersonMesh();
+	const FTransform Grip = FirstPersonGun->GetRelativeTransform() * Arms->GetSocketTransform(GunSocket, RTS_Component);
+	if (ReloadAlpha <= 0.f)
+	{
+		IdleGrip = Grip;
+	}
+	if (const FName LeftArm("upperarm_l"); Weapon->bHideLeftArm && ReloadAlpha <= 0.f)
+	{
+		Arms->HideBoneByName(LeftArm, PBO_None);
+	}
+	else
+	{
+		Arms->UnHideBoneByName(LeftArm);
+	}
+	FTransform Anchor;
+	Anchor.Blend(Grip, IdleGrip, Reload);
+	FTransform ArmsTransform = Anchor.Inverse() * Gun;
+	ArmsTransform.SetScale3D(Arms->GetComponentScale());
+	Arms->SetWorldTransform(ArmsTransform);
+
+	const FVector Muzzle = FirstPersonGun->GetSocketLocation(FName("Muzzle"));
+	MuzzleFlash->SetWorldLocation(View.Location + (Muzzle - View.Location) * View.FirstPersonScale);
 }
 
 // --- Crouching ---
@@ -694,29 +819,22 @@ void AUplinkCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 
 void AUplinkCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
-	const float OldZ = GetMesh()->GetRelativeLocation().Z;
 	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
 	BaseTranslationOffset.Z = GetDefault<AUplinkCharacter>(GetClass())->GetMesh()->GetRelativeLocation().Z - HalfHeightAdjust;
-	GetMesh()->SetRelativeLocation(FVector(BaseTranslationOffset.X, BaseTranslationOffset.Y,
-		IsLocallyControlled() ? OldZ + HalfHeightAdjust : BaseTranslationOffset.Z));
+	GetMesh()->SetRelativeLocation(BaseTranslationOffset);
+	// The capsule centre just dropped, so lift the eye by the same amount and let UpdateCrouchView lower it smoothly
+	GetFirstPersonCameraComponent()->AddRelativeLocation(FVector(0.f, 0.f, HalfHeightAdjust));
 }
 
 void AUplinkCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
-	const float OldZ = GetMesh()->GetRelativeLocation().Z;
 	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
-	if (IsLocallyControlled())
-	{
-		GetMesh()->SetRelativeLocation(FVector(BaseTranslationOffset.X, BaseTranslationOffset.Y, OldZ - HalfHeightAdjust));
-	}
+	GetFirstPersonCameraComponent()->AddRelativeLocation(FVector(0.f, 0.f, -HalfHeightAdjust));
 }
 
 void AUplinkCharacter::UpdateCrouchView(float DeltaTime)
 {
-	FVector Location = GetMesh()->GetRelativeLocation();
-	if (!FMath::IsNearlyEqual(Location.Z, BaseTranslationOffset.Z))
-	{
-		Location.Z = FMath::FInterpConstantTo(Location.Z, BaseTranslationOffset.Z, DeltaTime, 400.f);
-		GetMesh()->SetRelativeLocation(Location);
-	}
+	FVector Location = GetFirstPersonCameraComponent()->GetRelativeLocation();
+	Location.Z = FMath::FInterpConstantTo(Location.Z, IsCrouched() ? CrouchedEyeHeight : BaseEyeHeight, DeltaTime, 400.f);
+	GetFirstPersonCameraComponent()->SetRelativeLocation(Location);
 }
