@@ -11,14 +11,14 @@
 
 namespace
 {
-	const TCHAR* Section = TEXT("UplinkLoadout");
-	const TCHAR* Key = TEXT("Parts");
+	const TCHAR* LoadoutSection = TEXT("UplinkLoadout");
+	const TCHAR* LoadoutKey = TEXT("Parts");
 }
 
 TArray<FName> SUplinkLoadout::Load()
 {
 	TArray<FString> Names;
-	GConfig->GetArray(Section, Key, Names, GGameUserSettingsIni);
+	GConfig->GetArray(LoadoutSection, LoadoutKey, Names, GGameUserSettingsIni);
 	TArray<FName> Result;
 	for (const FString& Name : Names)
 	{
@@ -115,7 +115,7 @@ FReply SUplinkLoadout::ShowNext(const UUplinkWeaponData* Gun, FName Mount)
 	{
 		Names.Add(Id.ToString());
 	}
-	GConfig->SetArray(Section, Key, Names, GGameUserSettingsIni);
+	GConfig->SetArray(LoadoutSection, LoadoutKey, Names, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 	if (AUplinkPlayerController* Player = Cast<AUplinkPlayerController>(Owner.Get()))
 	{
