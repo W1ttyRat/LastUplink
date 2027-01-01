@@ -1,7 +1,7 @@
-# Builds the rifle and pistol in Blender, bakes their textures, renders previews and exports files for Unreal.
+# Builds the rifle, the pistol and the optional parts for both in Blender, bakes their textures, renders previews and exports files for Unreal.
 # The body is a skeletal mesh with one bone per mount point. Every swappable part is its own static mesh
 # with its origin on that mount point, so any part made for a mount fits without offsets.
-# Run: blender -b --factory-startup -P Art/Guns/build_guns.py -- <rifle|pistol> <preview folder> [texture size, default 4096]
+# Run: blender -b --factory-startup -P Art/Guns/build_guns.py -- <rifle|pistol|parts> <preview folder> [texture size, default 4096]
 # Units are cm in Unreal's gun space: +Y is forward, +Z is up, -X is the right side, the origin is in the gripping hand.
 
 import math
@@ -225,6 +225,78 @@ def cartridge(y, z, length, r, x=0.0):
 
 # --- Guns ---
 
+# Where each mount point is, as (y, z)
+MOUNTS = {
+    "Rifle": {"Stock": (-7, 8), "Grip": (0, 5.3), "Magazine": (10.6, 5.5), "Handguard": (20.3, 9.2), "Muzzle": (59.5, 9.2),
+              "Optic": (6, 12.7), "Underbarrel": (29, 5.5)},
+    "Pistol": {"Grip": (0, 6.3), "Magazine": (-1.3, 6), "Muzzle": (13.2, 9.9), "Optic": (-2, 11.15), "Underbarrel": (10.2, 6.6)},
+}
+
+
+def rifle_magazine(length):
+    # Curved magazine with pressed ribs, a floor plate and a round on top. Length 1 holds 30 rounds
+    def arc(t, off):
+        a = math.radians(4 + 44 * t)
+        y, z = 10.6 + 24 * (1 - math.cos(a)), 6.4 - 17.5 * t
+        return y + off * math.cos(a), z + off * math.sin(a)
+    steps = 20
+    span_points = [i / steps for i in range(steps + 1)]
+    end = length - 1
+    prism([arc(length * t, -3.1) for t in span_points] + [arc(length * t, 3.1) for t in reversed(span_points)], 2.3, "Steel", bevel=0.25, segments=3)
+    for off in (-1.7, -0.1, 1.5):
+        rib = [0.16 + (0.76 + end) * t for t in span_points]
+        prism([arc(t, off - 0.36) for t in rib] + [arc(t, off + 0.36) for t in reversed(rib)], 2.58, "Steel", bevel=0.13, segments=3)
+    for t in (0.3, 0.45, 0.6, 0.75, 0.9, 1.05):
+        if t < length - 0.2:
+            prism([arc(t, 2.2), arc(t, 3.18), arc(t + 0.05, 3.18), arc(t + 0.05, 2.2)], 2.42, "Steel", bevel=0.06)
+    prism([arc(0.985 + end, -3.4), arc(0.985 + end, 3.4), arc(1.03 + end, 3.4), arc(1.03 + end, -3.4)], 2.75, "Steel", bevel=0.12, segments=3)
+    prism([arc(1.02 + end, -1.0), arc(1.02 + end, 1.0), arc(1.045 + end, 1.0), arc(1.045 + end, -1.0)], 1.0, "Bare", bevel=0.05)
+    for s in (-1, 1):
+        box(7.8, 12.6, 6.1, 6.9, 0.22, "Steel", x=s * 0.95, bevel=0.05)
+    cartridge(7.9, 6.75, 5.4, 0.52)
+
+
+def pistol_magazine(extra):
+    # extra is how many cm it sticks out below the grip
+    body = prism([(-3.9, 6.0), (1.3, 6.0), (-0.95, -4.2), (-5.3, -4.2)], 1.8, "Steel", bevel=0.14, segments=3)
+    cut(body, *(pin(-1.9 + (z - 3) * 0.2, z, 0.16, 4, sides=14) for z in (3.6, 2.2, 0.8, -0.6, -2.0)))
+    for s in (-1, 1):
+        box(-3.4, 0.6, 5.8, 6.5, 0.18, "Steel", x=s * 0.72, bevel=0.04)
+    cartridge(-3.5, 6.35, 4.0, 0.47)
+    y = -0.18 * extra  # follows the rake of the grip
+    if extra:
+        # A polymer sleeve under the grip, with two grooves to pull on
+        prism([(-5.85, -4.1), (-0.4, -4.1), (-0.4 + y, -4.15 - extra), (-5.85 + y, -4.15 - extra)], 2.45, "Polymer", bevel=0.25, segments=3)
+        for z in (0.35, 0.65):
+            prism([(-5.95 + y * z, -4.0 - extra * z), (-0.3 + y * z, -4.0 - extra * z), (-0.36 + y * z, -4.3 - extra * z), (-6.0 + y * z, -4.3 - extra * z)], 2.55, "Polymer", bevel=0.08)
+    prism([(-6.05 + y, -4.1 - extra), (-0.2 + y, -4.1 - extra), (-0.25 + y, -4.55 - extra), (-0.6 + y, -4.9 - extra), (-5.9 + y, -4.9 - extra)], 2.7, "Polymer", bevel=0.16, segments=3)
+
+
+def suppressor(y0, y1, z, r, bore_r, thread_r):
+    # Plain can with a knurled mount ring and a few wrench flats, so it reads as machined and not as a pipe
+    lathe([(y0, thread_r), (y0 + 0.5, thread_r + 0.3), (y0 + 1.0, r), (y1 - 0.5, r), (y1, r - 0.35), (y1, bore_r), (y1 - 3, bore_r)], z, "Receiver", sides=56, bevel=0.08)
+    for i in range(18):
+        a = 2 * math.pi * i / 18
+        tube(y0 + 1.3, y0 + 2.7, z + r * math.sin(a), 0.13, "Steel", x=r * math.cos(a), sides=10)
+    for y in (y0 + 3.3, y1 - 1.5):
+        lathe([(y, r), (y, r + 0.07), (y + 0.5, r + 0.07), (y + 0.5, r)], z, "Steel", sides=56, bevel=0.03)
+
+
+def reflex(y0, y1, base, z, half_w, half_h, mat="Receiver"):
+    """Red dot sight: a frame around an open window at height z. The game draws the dot. base is the underside of its body."""
+    t = 0.24  # frame thickness
+    bottom, top = z - half_h, z + half_h
+    frame = bar([(-half_w - t, bottom - 0.5), (half_w + t, bottom - 0.5), (half_w + t, top - 0.25), (half_w - 0.15, top + t), (-half_w + 0.15, top + t), (-half_w - t, top - 0.25)],
+                y1 - 1.1, y1, mat, bevel=0.07, segments=3)
+    cut(frame, bar([(-half_w, bottom), (half_w, bottom), (half_w, top - 0.35), (half_w - 0.3, top), (-half_w + 0.3, top), (-half_w, top - 0.35)], y1 - 3, y1 + 2, mat, bevel=0))
+    # Body behind the window, with the emitter, buttons and a screw on each side
+    box(y0, y1, base, bottom - 0.05, 2 * (half_w + t), mat, bevel=0.1, segments=3)
+    box(y0 + 0.35, y0 + 0.8, bottom - 0.1, bottom + 0.08, 0.7, "Bare", bevel=0.04)
+    mid = (base + bottom) / 2
+    for s in (-1, 1):
+        pin(y0 + 0.9, mid, 0.2, 0.3, "Rubber", x=s * (half_w + t), bevel=0.05)
+        pin(y0 + 1.6, mid, 0.2, 0.3, "Rubber", x=s * (half_w + t), bevel=0.05)
+
 def rifle():
     # Long-stroke piston rifle, 92 cm long, 41 cm barrel. Signature: thumbhole wooden stock and a raked muzzle brake.
     bore = 9.2
@@ -306,23 +378,7 @@ def rifle():
     cut(rake, lathe([(64, 0.52), (69, 0.52)], bore, "Steel", sides=32, bevel=0))
 
     part("Magazine")
-    # Curved magazine with pressed ribs, a floor plate and a round on top
-    def arc(t, off):
-        a = math.radians(4 + 44 * t)
-        y, z = 10.6 + 24 * (1 - math.cos(a)), 6.4 - 17.5 * t
-        return y + off * math.cos(a), z + off * math.sin(a)
-    steps = 20
-    span_points = [i / steps for i in range(steps + 1)]
-    prism([arc(t, -3.1) for t in span_points] + [arc(t, 3.1) for t in reversed(span_points)], 2.3, "Steel", bevel=0.25, segments=3)
-    for off in (-1.7, -0.1, 1.5):
-        prism([arc(0.16 + 0.76 * t, off - 0.36) for t in span_points] + [arc(0.92 - 0.76 * t, off + 0.36) for t in span_points], 2.58, "Steel", bevel=0.13, segments=3)
-    for t in (0.3, 0.45, 0.6, 0.75):
-        prism([arc(t, 2.2), arc(t, 3.18), arc(t + 0.05, 3.18), arc(t + 0.05, 2.2)], 2.42, "Steel", bevel=0.06)
-    prism([arc(0.985, -3.4), arc(0.985, 3.4), arc(1.03, 3.4), arc(1.03, -3.4)], 2.75, "Steel", bevel=0.12, segments=3)
-    prism([arc(1.02, -1.0), arc(1.02, 1.0), arc(1.045, 1.0), arc(1.045, -1.0)], 1.0, "Bare", bevel=0.05)
-    for s in (-1, 1):
-        box(7.8, 12.6, 6.1, 6.9, 0.22, "Steel", x=s * 0.95, bevel=0.05)
-    cartridge(7.9, 6.75, 5.4, 0.52)
+    rifle_magazine(1.0)
 
     part("Grip")
     prism([(-2.9, 5.3), (1.7, 5.3), (1.55, 4.2), (1.0, 2.4), (-0.1, -1.5), (-1.5, -6.4), (-2.2, -6.8), (-5.0, -5.9), (-5.5, -5.3), (-4.6, -2.0), (-3.5, 1.4), (-3.1, 3.4)],
@@ -345,9 +401,7 @@ def rifle():
     ring(-23.5, -3.3, 0.0, 0.7, 0.16, "Steel")
 
     bones = {"Trigger": (4.0, 5.2), "Bolt": (9, 10.4)}
-    mounts = {"Stock": (-7, 8), "Grip": (0, 5.3), "Magazine": (10.6, 5.5), "Handguard": (20.3, bore), "Muzzle": (59.5, bore),
-              "Optic": (6, 12.7), "Underbarrel": (29, 5.5)}
-    return bones, mounts, (0, 17, 14.6), 24
+    return bones, MOUNTS["Rifle"], (0, 17, 14.6), 24
 
 
 def pistol():
@@ -412,19 +466,87 @@ def pistol():
         box(y - 0.1, y + 0.12, z - 0.3, z, 1.7, "Polymer", bevel=0.05)
 
     part("Magazine")
-    body = prism([(-3.9, 6.0), (1.3, 6.0), (-0.95, -4.2), (-5.3, -4.2)], 1.8, "Steel", bevel=0.14, segments=3)
-    cut(body, *(pin(-1.9 + (z - 3) * 0.2, z, 0.16, 4, sides=14) for z in (3.6, 2.2, 0.8, -0.6, -2.0)))
-    for s in (-1, 1):
-        box(-3.4, 0.6, 5.8, 6.5, 0.18, "Steel", x=s * 0.72, bevel=0.04)
-    cartridge(-3.5, 6.35, 4.0, 0.47)
-    prism([(-6.05, -4.1), (-0.2, -4.1), (-0.25, -4.55), (-0.6, -4.9), (-5.9, -4.9)], 2.7, "Polymer", bevel=0.16, segments=3)
+    pistol_magazine(0)
 
     bones = {"Trigger": (4.1, 6.2), "Slide": (0, bore)}
-    mounts = {"Grip": (0, 6.3), "Magazine": (-1.3, 6), "Muzzle": (13.2, bore), "Optic": (-2, 11.15), "Underbarrel": (10.2, 6.6)}
-    return bones, mounts, (0, -4.25, 11.72), 32
+    return bones, MOUNTS["Pistol"], (0, -4.25, 11.72), 32
 
 
-bones, mounts, sight, relief = (rifle if NAME == "rifle" else pistol)()
+def optional_parts():
+    """Parts a player can choose, named gun_mount_variant and modelled in place on their gun."""
+    part("Rifle_Grip_Slim")
+    # Skeleton grip: steel frame around an opening
+    slim = prism([(-2.7, 5.3), (1.5, 5.3), (1.3, 4.0), (0.5, 1.4), (-0.6, -2.4), (-1.5, -5.2), (-2.0, -5.6), (-4.4, -4.9), (-4.8, -4.4), (-4.0, -1.6), (-3.2, 1.4), (-2.9, 3.4)], 2.1, "Receiver", bevel=0.35, segments=4)
+    cut(slim, prism([(-1.8, 2.9), (-0.1, 2.9), (-0.7, 0.6), (-1.8, -3.2), (-3.2, -2.8), (-2.5, 0.0)], 4, "Receiver", bevel=0))
+    for s in (-1, 1):
+        pin(-0.7, 4.3, 0.34, 0.2, "Steel", x=s * 1.05, slot=True)
+    for z in (1.2, 0.0, -1.2, -2.4, -3.6):
+        y = 0.45 + (z - 1.4) * 0.29
+        box(y - 0.15, y + 0.17, z - 0.35, z + 0.35, 1.5, "Rubber", bevel=0.08)
+
+    part("Rifle_Grip_Target")
+    # Wide target grip: palm swell, thumb shelf and a flared hand rest
+    prism([(-3.1, 5.3), (1.7, 5.3), (1.6, 4.2), (1.9, 3.0), (1.0, 2.2), (1.2, 0.9), (0.3, 0.0), (0.5, -1.3), (-0.5, -2.2), (-0.3, -3.6), (-1.2, -5.6), (-5.3, -4.6), (-4.8, -1.8), (-4.2, 0.6), (-3.9, 2.6), (-4.5, 4.2)],
+          3.1, "Wood", bevel=0.5, segments=4)
+    for s in (-1, 1):
+        prism([(-2.7, 3.2), (0.2, 3.2), (-0.5, 0.2), (-1.6, -3.9), (-4.2, -3.3), (-3.4, 0.2)], 0.3, "Checker", x=s * 1.55, bevel=0.1)
+    prism([(-6.2, -4.1), (0.5, -5.7), (0.3, -6.7), (-6.1, -5.1)], 4.2, "Wood", bevel=0.35, segments=4)
+    box(-2.9, 1.5, 4.75, 5.3, 3.2, "Steel", bevel=0.1)
+
+    part("Rifle_Underbarrel_Vertical")
+    # Foregrip on a clamp that wraps the bottom of the handguard
+    box(25.6, 31.2, 4.5, 5.75, 3.2, "Steel", bevel=0.15, segments=3)
+    for s in (-1, 1):
+        prism([(26.0, 4.8), (30.8, 4.8), (30.4, 7.0), (26.4, 7.0)], 0.3, "Steel", x=s * 2.16, bevel=0.08)
+        box(26.0, 30.8, 4.6, 5.1, 0.8, "Steel", x=s * 1.9, bevel=0.1)
+        for y in (26.9, 29.9):
+            pin(y, 5.9, 0.28, 0.2, "Bare", x=s * 2.32, slot=True)
+    prism([(27.0, 4.7), (29.9, 4.7), (29.75, 3.6), (29.5, 2.8), (29.6, 1.0), (29.5, -1.0), (29.7, -2.6), (29.4, -3.2), (27.5, -3.2), (27.2, -2.6), (27.4, -1.0), (27.3, 1.0), (27.4, 2.8), (27.15, 3.6)],
+          2.5, "Polymer", bevel=0.6, segments=5)
+    for z in (2.0, 1.2, 0.4, -0.4, -1.2):
+        box(27.2, 29.72, z - 0.17, z + 0.17, 2.62, "Rubber", bevel=0.14, segments=3)
+
+    part("Rifle_Muzzle_Suppressor")
+    suppressor(58.5, 76.0, 9.2, 1.9, 0.5, 1.15)
+
+    part("Rifle_Muzzle_Compensator")
+    # Square block with gas ports on top and two big side windows
+    comp = bar([(-1.5, 8.05), (-1.1, 7.65), (1.1, 7.65), (1.5, 8.05), (1.5, 10.25), (1.0, 10.8), (-1.0, 10.8), (-1.5, 10.25)], 59.6, 66.4, "Steel", bevel=0.09, segments=3)
+    cut(comp, lathe([(58, 0.5), (68, 0.5)], 9.2, "Steel", sides=32, bevel=0),
+        *(prism([(y, 8.5), (y + 1.6, 8.5), (y + 2.0, 10.0), (y + 0.4, 10.0)], 5, "Steel", bevel=0) for y in (60.9, 63.5)),
+        *(box(y, y + 0.45, 9.9, 11.5, 1.3, "Steel", bevel=0) for y in (60.5, 61.9, 63.3, 64.7)))
+    lathe([(58.5, 1.1), (58.8, 1.25), (59.8, 1.25)], 9.2, "Steel", sides=40, bevel=0.06)
+    pin(59.2, 9.2, 0.2, 2.7)
+
+    part("Rifle_Magazine_Short")
+    rifle_magazine(0.68)
+    part("Rifle_Magazine_Extended")
+    rifle_magazine(1.3)
+
+    part("Rifle_Optic_RedDot")
+    # High clamp over the dust cover, so the window looks over the rear sight
+    cover = box(3.6, 8.6, 11.6, 13.7, 3.9, "Receiver", bevel=0.14, segments=3)
+    cut(cover, bar(dome(1.68, 9.0, 12.72), 2, 10, "Receiver", bevel=0))
+    riser = box(3.9, 8.3, 13.6, 14.9, 2.0, "Receiver", bevel=0.12, segments=3)
+    cut(riser, prism([(5.0, 13.9), (7.2, 13.9), (6.9, 14.6), (5.3, 14.6)], 4, "Receiver", bevel=0))
+    for s in (-1, 1):
+        for y in (4.5, 7.7):
+            pin(y, 12.7, 0.3, 0.3, "Steel", x=s * 1.95, slot=True)
+    reflex(3.7, 8.5, 14.8, 16.8, 1.6, 1.4)
+
+    part("Pistol_Muzzle_Suppressor")
+    suppressor(13.35, 27.0, 9.9, 1.5, 0.48, 0.9)
+
+    part("Pistol_Magazine_Extended")
+    pistol_magazine(3.4)
+
+    part("Pistol_Optic_RedDot")
+    reflex(-3.6, -0.3, 11.1, 13.15, 1.15, 0.95)
+
+    return {}, {key: MOUNTS[key.split("_")[0]][key.split("_")[1]] for key in {ob["part"] for ob in PARTS}}, None, None
+
+
+bones, mounts, sight, relief = {"rifle": rifle, "pistol": pistol, "parts": optional_parts}[NAME]()
 
 
 def join(name, objects):
@@ -445,20 +567,21 @@ def join(name, objects):
 groups = {}
 for ob in PARTS:
     groups.setdefault(ob["part"], []).append(ob)
-body = join(f"SKM_Uplink{TITLE}", groups.pop("Body"))
-parts = {name: join(f"SM_Uplink{TITLE}_{name}", obs) for name, obs in groups.items()}
-everything = [body, *parts.values()]
+body = join(f"SKM_Uplink{TITLE}", groups.pop("Body")) if "Body" in groups else None
+prefix = f"SM_Uplink{TITLE}_" if body else "SM_Uplink"
+parts = {name: join(prefix + name, obs) for name, obs in groups.items()}
+everything = [ob for ob in (body, *parts.values()) if ob]
 counts = {ob.name: len(ob.data.loop_triangles) for ob in everything}
 print(f"GUN {NAME} triangles={sum(counts.values())} {counts}")
 
-# One UV layout for the whole gun, so it needs one set of textures
+# One UV layout for everything in this run, so it needs one set of textures
 bpy.ops.object.select_all(action="DESELECT")
 for ob in everything:
     for layer in list(ob.data.uv_layers):
         ob.data.uv_layers.remove(layer)
     ob.data.uv_layers.new(name="UVMap")
     ob.select_set(True)
-bpy.context.view_layer.objects.active = body
+bpy.context.view_layer.objects.active = everything[0]
 bpy.ops.object.mode_set(mode="EDIT")
 bpy.ops.mesh.select_all(action="SELECT")
 bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, scale_to_bounds=False)
@@ -568,7 +691,7 @@ for kind in ("BC", "ORM", "N"):
     bpy.ops.object.select_all(action="DESELECT")
     for ob in everything:
         ob.select_set(True)
-    bpy.context.view_layer.objects.active = body
+    bpy.context.view_layer.objects.active = everything[0]
     bpy.ops.object.bake(type="NORMAL" if kind == "N" else "EMIT", normal_g="NEG_Y", use_clear=True)
     image.filepath_raw, image.file_format = f"{HERE}/Textures/{image.name}.png", "PNG"
     image.save()
@@ -611,19 +734,20 @@ def export(name, objects):
 
 
 # Unreal drops the object called Armature and keeps Root. Bones point along +Y, which leaves them unrotated in Unreal.
-arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature"))
-scene.collection.objects.link(arm)
-bpy.context.view_layer.objects.active = arm
-bpy.ops.object.mode_set(mode="EDIT")
-root = arm.data.edit_bones.new("Root")
-root.head, root.tail = (0, 0, 0), (0, 5, 0)
-for name, (y, z) in {**bones, **mounts}.items():
-    b = arm.data.edit_bones.new(name)
-    b.head, b.tail, b.parent = (0, -y, z), (0, -y + 3, z), root
-bpy.ops.object.mode_set(mode="OBJECT")
-body.parent = arm
-body.modifiers.new("Armature", "ARMATURE").object = arm
-export(body.name, [arm, body])
+if body:
+    arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature"))
+    scene.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    root = arm.data.edit_bones.new("Root")
+    root.head, root.tail = (0, 0, 0), (0, 5, 0)
+    for name, (y, z) in {**bones, **mounts}.items():
+        b = arm.data.edit_bones.new(name)
+        b.head, b.tail, b.parent = (0, -y, z), (0, -y + 3, z), root
+    bpy.ops.object.mode_set(mode="OBJECT")
+    body.parent = arm
+    body.modifiers.new("Armature", "ARMATURE").object = arm
+    export(body.name, [arm, body])
 
 for name, ob in parts.items():
     y, z = mounts[name]
@@ -666,6 +790,16 @@ def shot(tag, pos, target, ortho=None, fov=None):
     bpy.ops.render.render(write_still=True)
 
 
+if NAME == "parts":
+    # Lay the parts out in a grid, seen from the right side and from behind
+    for i, name in enumerate(sorted(parts)):
+        ob = parts[name]
+        centre = sum((Vector(c) for c in ob.bound_box), Vector()) / 8
+        ob.location = Vector((0, -(i % 4 - 1.5) * 24, (1 - i // 4) * 27)) - centre
+        print("GUN cell", i, name)
+    shot("side", (-200, 0, 0), (0, 0, 0), ortho=150)
+    shot("close", (-150, -80, 55), (0, 0, 0), fov=46)
+    sys.exit()
 mid = 19 if NAME == "rifle" else 4
 span = 102 if NAME == "rifle" else 32
 clay = bpy.data.materials.new("Clay")
