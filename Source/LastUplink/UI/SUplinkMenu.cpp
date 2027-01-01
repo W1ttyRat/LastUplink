@@ -1,13 +1,11 @@
 // The menu, written in Slate so it needs no widget assets.
 
 #include "SUplinkMenu.h"
-#include "Engine/Engine.h"
-#include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
-#include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Styling/CoreStyle.h"
 #include "SUplinkLoadout.h"
+#include "UplinkMenu.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
@@ -29,14 +27,23 @@ void SUplinkMenu::Construct(const FArguments& Args)
 	{
 		Add(MakeButton(TEXT("Resume"), FOnClicked::CreateLambda([this]() { OnResume.ExecuteIfBound(); return FReply::Handled(); })));
 		Add(MakeButton(TEXT("Loadout"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 1)));
+		if (GetInstance() && GetInstance()->IsInSteamLobby())
+		{
+			Add(MakeButton(TEXT("Invite friends"), FOnClicked::CreateSP(this, &SUplinkMenu::InviteFriends)));
+		}
 		Add(MakeButton(TEXT("Leave match"), FOnClicked::CreateSP(this, &SUplinkMenu::Leave)));
 	}
 	else
 	{
 		Add(MakeButton(TEXT("Practice"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("Practice=1")))));
 		Add(MakeButton(TEXT("Loadout"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 1)));
-		Add(MakeButton(TEXT("Host 1v1"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("listen?TeamSize=1")))));
-		Add(MakeButton(TEXT("Host 2v2"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("listen?TeamSize=2")))));
+		if (UUplinkGameInstance::IsSteamRunning())
+		{
+			Add(MakeButton(TEXT("Host 1v1 on Steam"), FOnClicked::CreateSP(this, &SUplinkMenu::HostOnSteam, 1)));
+			Add(MakeButton(TEXT("Host 2v2 on Steam"), FOnClicked::CreateSP(this, &SUplinkMenu::HostOnSteam, 2)));
+		}
+		Add(MakeButton(TEXT("Host 1v1 on local network"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("listen?TeamSize=1")))));
+		Add(MakeButton(TEXT("Host 2v2 on local network"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("listen?TeamSize=2")))));
 		Add(SNew(STextBlock).Text(FText::FromString(TEXT("Host's IP address"))).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)));
 		Add(SAssignNew(AddressBox, SEditableTextBox).Font(FCoreStyle::GetDefaultFontStyle("Regular", 18)).Padding(10.f)
 			.HintText(FText::FromString(TEXT("192.168.1.20"))));
@@ -49,6 +56,10 @@ void SUplinkMenu::Construct(const FArguments& Args)
 	}
 	Add(SAssignNew(MessageText, STextBlock).Text(Args._Message).AutoWrapText(true)
 		.ColorAndOpacity(FLinearColor(1.f, 0.4f, 0.3f)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 13)));
+	if (GetInstance())
+	{
+		GetInstance()->OnMessage.BindSPLambda(this, [this](const FText& Message) { MessageText->SetText(Message); });
+	}
 
 	ChildSlot
 	[
@@ -107,13 +118,34 @@ FReply SUplinkMenu::ShowPage(int32 Page)
 	return FReply::Handled();
 }
 
+UUplinkGameInstance* SUplinkMenu::GetInstance() const
+{
+	return Owner.IsValid() ? Owner->GetGameInstance<UUplinkGameInstance>() : nullptr;
+}
+
 FReply SUplinkMenu::OpenArena(FString Options)
 {
-	if (Owner.IsValid())
+	if (UUplinkGameInstance* Instance = GetInstance())
 	{
-		// A join still waiting for an answer makes the engine load the map as a client, which is a fatal error
-		GEngine->CancelPending(Owner->GetWorld());
-		UGameplayStatics::OpenLevel(Owner.Get(), FName("/Game/Uplink/Maps/Lvl_Arena"), true, Options);
+		Instance->OpenArena(Options);
+	}
+	return FReply::Handled();
+}
+
+FReply SUplinkMenu::HostOnSteam(int32 TeamSize)
+{
+	if (UUplinkGameInstance* Instance = GetInstance())
+	{
+		Instance->HostOnSteam(TeamSize);
+	}
+	return FReply::Handled();
+}
+
+FReply SUplinkMenu::InviteFriends()
+{
+	if (UUplinkGameInstance* Instance = GetInstance())
+	{
+		Instance->InviteFriends();
 	}
 	return FReply::Handled();
 }
@@ -137,10 +169,10 @@ FReply SUplinkMenu::Join()
 	{
 		MessageText->SetText(FText::FromString(TEXT("Enter an IP address such as 192.168.1.20")));
 	}
-	else if (Owner.IsValid())
+	else if (UUplinkGameInstance* Instance = GetInstance())
 	{
 		MessageText->SetText(FText::FromString(FString::Printf(TEXT("Connecting to %s..."), *Address)));
-		Owner->ClientTravel(Address, TRAVEL_Absolute);
+		Instance->JoinAddress(Address);
 	}
 	return FReply::Handled();
 }

@@ -13,6 +13,7 @@
 #include "IPAddress.h"
 #include "UplinkCharacter.h"
 #include "UplinkGameState.h"
+#include "UplinkMenu.h"
 #include "UplinkPlayerController.h"
 #include "UplinkPlayerState.h"
 #include "UplinkRules.h"
@@ -80,7 +81,12 @@ void AUplinkHUD::DrawMatch(const AUplinkGameState& GS, int32 MyTeam)
 	if (GS.Phase == EUplinkPhase::Waiting)
 	{
 		Centred(FString::Printf(TEXT("WARM-UP  %d / %d PLAYERS"), GS.PlayerArray.Num(), GS.TeamSize * 2), 0.f, 40.f, 34.f, Text);
-		if (GetWorld()->GetNetMode() == NM_ListenServer)
+		const UUplinkGameInstance* Instance = GetGameInstance<UUplinkGameInstance>();
+		if (Instance && Instance->IsInSteamLobby())
+		{
+			Centred(TEXT("Press Esc and choose Invite friends"), 0.f, 84.f, 24.f, Dim);
+		}
+		else if (GetWorld()->GetNetMode() == NM_ListenServer)
 		{
 			if (HostAddress.IsEmpty())
 			{

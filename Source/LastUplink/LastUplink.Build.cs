@@ -21,7 +21,9 @@ public class LastUplink : ModuleRules
 			"UMG",
 			"Slate",
 			"SlateCore",
-			"Sockets"
+			"Sockets",
+			"OnlineSubsystem",
+			"OnlineSubsystemUtils"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });

@@ -9,6 +9,7 @@ class APlayerController;
 class SEditableTextBox;
 class STextBlock;
 class SWidgetSwitcher;
+class UUplinkGameInstance;
 
 class SUplinkMenu : public SCompoundWidget
 {
@@ -36,7 +37,10 @@ private:
 	TSharedPtr<SWidgetSwitcher> Pages;
 
 	TSharedRef<SWidget> MakeButton(const TCHAR* Label, FOnClicked OnClicked) const;
+	UUplinkGameInstance* GetInstance() const;
 	FReply OpenArena(FString Options);
+	FReply HostOnSteam(int32 TeamSize);
+	FReply InviteFriends();
 	FReply Join();
 	FReply ShowPage(int32 Page);
 	FReply Leave();
