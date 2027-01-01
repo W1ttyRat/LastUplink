@@ -38,6 +38,7 @@ protected:
 
 private:
 	int32 TeamSize = 1;
+	bool bPractice = false;
 	FTimerHandle PhaseTimer;
 
 	AUplinkGameState* State() const { return GetGameState<AUplinkGameState>(); }
@@ -52,5 +53,6 @@ private:
 	void RespawnEveryone();
 	void CheckElimination(const APawn* Ignored = nullptr);
 	void EndRound(int32 Winner);
+	void SpawnTarget(const FTransform& Spot);
 	void SpectateTeammate(APlayerController* Player, const APawn* Ignored) const;
 };

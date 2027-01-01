@@ -18,6 +18,17 @@ void AUplinkPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &AUplinkPlayerController::ToggleMenu); // Escape ends Play In Editor
 }
 
+void AUplinkPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	if (IsLocalController())
+	{
+		// The main menu's UI-only mode outlives its level
+		SetShowMouseCursor(false);
+		SetInputMode(FInputModeGameOnly());
+	}
+}
+
 void AUplinkPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (Menu)

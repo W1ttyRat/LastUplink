@@ -34,7 +34,7 @@ private:
 	TSharedPtr<STextBlock> MessageText;
 
 	TSharedRef<SWidget> MakeButton(const TCHAR* Label, FOnClicked OnClicked) const;
-	FReply Host(int32 TeamSize);
+	FReply OpenArena(FString Options);
 	FReply Join();
 	FReply Leave();
 };

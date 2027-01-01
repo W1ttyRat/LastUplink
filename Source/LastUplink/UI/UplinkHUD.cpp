@@ -67,6 +67,12 @@ void AUplinkHUD::DrawMatch(const AUplinkGameState& GS, int32 MyTeam)
 	const int32 Enemy = 1 - MyTeam;
 	const bool bWon = GS.LastWinner == MyTeam;
 
+	if (GS.bPractice)
+	{
+		Centred(TEXT("PRACTICE"), 0.f, 40.f, 34.f, Text);
+		Centred(TEXT("Q switches gun, Esc opens the menu"), 0.f, 84.f, 24.f, Dim);
+		return;
+	}
 	if (GS.Phase == EUplinkPhase::Waiting)
 	{
 		Centred(FString::Printf(TEXT("WARM-UP  %d / %d PLAYERS"), GS.PlayerArray.Num(), GS.TeamSize * 2), 0.f, 40.f, 34.f, Text);

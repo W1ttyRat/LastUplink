@@ -27,6 +27,8 @@ void AUplinkGameMode::InitGame(const FString& MapName, const FString& Options, F
 
 	TeamSize = FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("TeamSize"), 1), 1, 2);
 
+	bPractice = UGameplayStatics::GetIntOption(Options, TEXT("Practice"), 0) != 0;
+
 	// The engine's game session turns away anyone past these limits
 	GameSession->MaxPlayers = TeamSize * 2;
 	GameSession->MaxSpectators = 0;
@@ -36,6 +38,7 @@ void AUplinkGameMode::InitGameState()
 {
 	Super::InitGameState();
 	State()->TeamSize = TeamSize;
+	State()->bPractice = bPractice;
 }
 
 void AUplinkGameMode::OnPostLogin(AController* NewPlayer)
@@ -54,6 +57,16 @@ void AUplinkGameMode::HandleStartingNewPlayer_Implementation(APlayerController* 
 	{
 		RestartPlayer(NewPlayer);
 		StartMatchIfFull();
+		if (bPractice)
+		{
+			for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+			{
+				if (It->PlayerStartTag == FName("Target"))
+				{
+					SpawnTarget(It->GetActorTransform());
+				}
+			}
+		}
 	}
 	else
 	{
@@ -125,7 +138,7 @@ void AUplinkGameMode::SetPlayerDefaults(APawn* PlayerPawn)
 	{
 		return;
 	}
-	const uint8 Gear = State()->Gear[PlayerState->Team];
+	const uint8 Gear = bPractice ? 1 : State()->Gear[PlayerState->Team];
 	TArray<UUplinkWeaponData*> Loadout = { Pistol };
 	if (Gear >= 1)
 	{
@@ -148,6 +161,18 @@ void AUplinkGameMode::OnCharacterDied(AUplinkCharacter* Victim)
 			Victim->Destroy();
 			RestartPlayer(Player);
 		}
+		else if (bPractice)
+		{
+			FTimerHandle Timer;
+			GetWorldTimerManager().SetTimer(Timer, FTimerDelegate::CreateWeakLambda(this, [this, Body = TWeakObjectPtr<AUplinkCharacter>(Victim), Spot = Victim->GetActorTransform()]()
+			{
+				if (Body.IsValid())
+				{
+					Body->Destroy();
+				}
+				SpawnTarget(Spot);
+			}), 2.f, false);
+		}
 		return;
 	}
 
@@ -159,6 +184,16 @@ void AUplinkGameMode::OnCharacterDied(AUplinkCharacter* Victim)
 		{
 			SpectateTeammate(Other, Victim);
 		}
+	}
+}
+
+void AUplinkGameMode::SpawnTarget(const FTransform& Spot)
+{
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AUplinkCharacter* Target = GetWorld()->SpawnActor<AUplinkCharacter>(DefaultPawnClass, Spot, Params))
+	{
+		Target->InitForRound(1, { Pistol }, 0.f);
 	}
 }
 

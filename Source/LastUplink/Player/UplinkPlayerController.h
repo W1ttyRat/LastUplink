@@ -19,6 +19,7 @@ public:
 	bool bLastHitHead = false;
 	bool bLastHitKill = false;
 
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 protected:

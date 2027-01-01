@@ -32,8 +32,12 @@ public:
 	/** Team that won the last round, or UplinkRules::Draw */
 	UPROPERTY(Replicated) int32 LastWinner = -1;
 
+	/** Offline practice: no rounds, targets can be damaged. Never networked. */
+	bool bPractice = false;
+
 	bool CanMove() const { return Phase != EUplinkPhase::Freeze; }
 	bool CanShoot() const { return Phase == EUplinkPhase::Playing || Phase == EUplinkPhase::Waiting; }
+	bool CanDamage() const { return Phase == EUplinkPhase::Playing || bPractice; }
 	float GetSecondsLeft() const;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;

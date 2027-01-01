@@ -1,6 +1,7 @@
 // The menu, written in Slate so it needs no widget assets.
 
 #include "SUplinkMenu.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -29,11 +30,12 @@ void SUplinkMenu::Construct(const FArguments& Args)
 	}
 	else
 	{
-		Add(MakeButton(TEXT("Host 1v1"), FOnClicked::CreateSP(this, &SUplinkMenu::Host, 1)));
-		Add(MakeButton(TEXT("Host 2v2"), FOnClicked::CreateSP(this, &SUplinkMenu::Host, 2)));
+		Add(MakeButton(TEXT("Practice"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("Practice=1")))));
+		Add(MakeButton(TEXT("Host 1v1"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("listen?TeamSize=1")))));
+		Add(MakeButton(TEXT("Host 2v2"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("listen?TeamSize=2")))));
 		Add(SNew(STextBlock).Text(FText::FromString(TEXT("Host's IP address"))).Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)));
 		Add(SAssignNew(AddressBox, SEditableTextBox).Font(FCoreStyle::GetDefaultFontStyle("Regular", 18)).Padding(10.f)
-			.Text(FText::FromString(TEXT("127.0.0.1"))));
+			.HintText(FText::FromString(TEXT("192.168.1.20"))));
 		Add(MakeButton(TEXT("Join"), FOnClicked::CreateSP(this, &SUplinkMenu::Join)));
 		Add(MakeButton(TEXT("Quit"), FOnClicked::CreateLambda([this]()
 		{
@@ -74,9 +76,14 @@ FReply SUplinkMenu::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 	return FReply::Unhandled();
 }
 
-FReply SUplinkMenu::Host(int32 TeamSize)
+FReply SUplinkMenu::OpenArena(FString Options)
 {
-	UGameplayStatics::OpenLevel(Owner.Get(), FName("/Game/Uplink/Maps/Lvl_Arena"), true, FString::Printf(TEXT("listen?TeamSize=%d"), TeamSize));
+	if (Owner.IsValid())
+	{
+		// A join still waiting for an answer makes the engine load the map as a client, which is a fatal error
+		GEngine->CancelPending(Owner->GetWorld());
+		UGameplayStatics::OpenLevel(Owner.Get(), FName("/Game/Uplink/Maps/Lvl_Arena"), true, Options);
+	}
 	return FReply::Handled();
 }
 

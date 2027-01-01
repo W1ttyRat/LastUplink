@@ -508,7 +508,7 @@ void AUplinkCharacter::ResolveShot(const FVector& Origin, const FVector& Directi
 void AUplinkCharacter::TakeShot(float Damage, AUplinkCharacter* Shooter, bool bHead)
 {
 	const AUplinkGameState* GS = GetWorld()->GetGameState<AUplinkGameState>();
-	if (!GS || GS->Phase != EUplinkPhase::Playing)
+	if (!GS || !GS->CanDamage())
 	{
 		return; // warm-up
 	}
