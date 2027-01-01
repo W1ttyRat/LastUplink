@@ -1,0 +1,125 @@
+{
+  "skills": {
+    "audio-design": {
+      "commit": "1963ef1e45628f2e7ade9acf23ef5f2cb09c0c74",
+      "computedHash": "8574824c9f4f5ff5ab5e9cf4de4ee156f7e38eb2dacf41802cd908e21d26c7f7",
+      "installMode": "copy",
+      "skillPath": "skills/disciplines/audio-design/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "fps-shooter": {
+      "commit": "1963ef1e45628f2e7ade9acf23ef5f2cb09c0c74",
+      "computedHash": "b3e440060bbbeb1a3b0a6fc3b9db8e12acdeaaab99d436427ba1a9d93bc826e1",
+      "installMode": "copy",
+      "skillPath": "skills/genres/fps-shooter/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "game-feel": {
+      "commit": "1963ef1e45628f2e7ade9acf23ef5f2cb09c0c74",
+      "computedHash": "73ad50b4cb192f819a9084c1ac4416081ee6d38753e5878d89eeafe2d44c542c",
+      "installMode": "copy",
+      "skillPath": "skills/disciplines/game-feel/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "level-design": {
+      "commit": "1963ef1e45628f2e7ade9acf23ef5f2cb09c0c74",
+      "computedHash": "1e72843bc42361c3b4903d4d35c197faf1f3c2cd54d530c6173b74ab8c303ab9",
+      "installMode": "copy",
+      "skillPath": "skills/disciplines/level-design/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "ue-animation-system": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "a4f846224fe36ab806d2706020cb69c30dc049ace1a6b915a7646f9a9bb1775d",
+      "installMode": "copy",
+      "skillPath": "skills/ue-animation-system/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    },
+    "ue-audio-system": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "d7a723286bbcafee653df83559cc909794c2f666ac857db4fd22c5583da4e7fa",
+      "installMode": "copy",
+      "skillPath": "skills/ue-audio-system/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    },
+    "ue-character-movement": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "09899f2426622a65930f4cb3dcecad8a908021253370929c14f75de4566d898b",
+      "installMode": "copy",
+      "skillPath": "skills/ue-character-movement/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    },
+    "ue-cpp-foundations": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "db3b38271db3b74179c970b0f7179c3475916835bfc39365ef1d90c689140c35",
+      "installMode": "copy",
+      "skillPath": "skills/ue-cpp-foundations/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    },
+    "ue-gameplay-framework": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "d05182a21db24a0b6f245e25549d60b92537c893bd140875e13e317b75581f7f",
+      "installMode": "copy",
+      "skillPath": "skills/ue-gameplay-framework/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    },
+    "ue-input-system": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "f33444911ae523f7759d3f63cb4821dac3f5e1a3ae1a6bfb5794385225156d70",
+      "installMode": "copy",
+      "skillPath": "skills/ue-input-system/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    },
+    "ue-networking-replication": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "e421a068f78acca93d65f767588448787b28214e720df5b5c0dd2bb2e740dfd7",
+      "installMode": "copy",
+      "skillPath": "skills/ue-networking-replication/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    },
+    "ue-niagara-effects": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "9de86783d306c5deba584f2766290aa124fd47ec64ee3230ac4cb1ccd2a9dd07",
+      "installMode": "copy",
+      "skillPath": "skills/ue-niagara-effects/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    },
+    "ue-physics-collision": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "1fbc6467cc7c2ac99a6596679c95c31ba8bcdd66076018ffac7f6fe7aa4598c3",
+      "installMode": "copy",
+      "skillPath": "skills/ue-physics-collision/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    },
+    "ue-testing-debugging": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "b29e150959f9f34dcee3fe837b751c9189b057c47e50775d5fcdd463718e0ffa",
+      "installMode": "copy",
+      "skillPath": "skills/ue-testing-debugging/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    },
+    "ue-ui-umg-slate": {
+      "commit": "f3742d7b688690810df369802b90430324e380b9",
+      "computedHash": "60eacade7ea4a50690db1fbc1dc80f09ae06ceb6472ef1cb0708d08857acf0aa",
+      "installMode": "copy",
+      "skillPath": "skills/ue-ui-umg-slate/SKILL.md",
+      "source": "quodsoler/unreal-engine-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

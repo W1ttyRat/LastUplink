@@ -1,0 +1,39 @@
+# Unreal build output and caches
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+
+# IDE files (regenerate from the .uproject)
+.vs/
+.idea/
+.vscode/
+*.sln
+*.slnx
+*.suo
+*.user
+*.VC.db
+*.opensdf
+*.sdf
+.vsconfig
+
+# Logs and dumps
+*.log
+*.dmp
+
+# Blender backups
+*.blend[0-9]*
+
+# Secrets and personal settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+.claude/settings.local.json
+.claude/worktrees/
+
+# OS
+Thumbs.db
+desktop.ini
