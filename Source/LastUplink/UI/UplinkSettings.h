@@ -22,6 +22,8 @@ public:
 	UPROPERTY(Config) float AimSensitivity = 1.f;
 	UPROPERTY(Config) bool bInvertMouseY = false;
 	UPROPERTY(Config) float MasterVolume = 1.f;
+	/** The first launch has picked a graphics quality */
+	UPROPERTY(Config) bool bQualitySet = false;
 
 	static UUplinkSettings& Get() { return *GetMutableDefault<UUplinkSettings>(); }
 

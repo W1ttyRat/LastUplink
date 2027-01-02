@@ -13,6 +13,7 @@
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystem.h"
 #include "SUplinkMenu.h"
+#include "Scalability.h"
 #include "UplinkSettings.h"
 
 static const TCHAR* const IpDriver = TEXT("/Script/OnlineSubsystemUtils.IpNetDriver");
@@ -26,9 +27,27 @@ void UUplinkGameInstance::Init()
 	int32 Version;
 	if (!GConfig->GetInt(TEXT("/Script/Engine.GameUserSettings"), TEXT("Version"), Version, GGameUserSettingsIni))
 	{
-		UGameUserSettings* Video = GEngine->GetGameUserSettings();
-		Video->ValidateSettings();
-		Video->SaveSettings();
+		GEngine->GetGameUserSettings()->ValidateSettings();
+		GEngine->GetGameUserSettings()->SaveSettings();
+	}
+
+	// The engine starts everyone on Epic, which runs at 12 frames a second in the forest on integrated graphics, and its benchmark does not notice.
+	// So start once on Medium with simple lighting. Players can raise it in the settings.
+	UUplinkSettings& Settings = UUplinkSettings::Get();
+	if (!Settings.bQualitySet)
+	{
+		Settings.bQualitySet = true;
+		Settings.SaveConfig();
+		// Set directly, because UGameUserSettings does not apply quality this early
+		Scalability::FQualityLevels Levels = Scalability::GetQualityLevels();
+		if (Levels.ShadowQuality == 3 && Levels.GlobalIlluminationQuality == 3)
+		{
+			Levels.SetFromSingleQualityLevel(1);
+			Levels.SetGlobalIlluminationQuality(0);
+			Scalability::SetQualityLevels(Levels);
+			GEngine->GetGameUserSettings()->LoadSettings();
+			GEngine->GetGameUserSettings()->SaveSettings();
+		}
 	}
 
 	GEngine->OnNetworkFailure().AddWeakLambda(this, [this](UWorld* World, UNetDriver*, ENetworkFailure::Type, const FString& Error)
