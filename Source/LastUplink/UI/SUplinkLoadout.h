@@ -1,14 +1,18 @@
-// The loadout page: pick the parts on each gun. The choice is saved on this PC.
+// The loadout page: click a part of the gun and pick another. The choice is saved on this PC.
 
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/SCompoundWidget.h"
 
 class APlayerController;
+class AUplinkGunPreview;
+class SBox;
 class UUplinkWeaponData;
 struct FUplinkWeaponPart;
+struct FUplinkWeaponStats;
 
 class SUplinkLoadout : public SCompoundWidget
 {
@@ -18,6 +22,9 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& Args);
+	virtual ~SUplinkLoadout();
+	/** Runs only while the page is open */
+	virtual void Tick(const FGeometry& Geometry, const double Time, const float DeltaTime) override;
 
 	/** Ids of the saved parts, for every gun together */
 	static TArray<FName> Load();
@@ -27,8 +34,30 @@ private:
 	TArray<TStrongObjectPtr<UUplinkWeaponData>> Guns;
 	TArray<FName> Chosen;
 
-	TSharedRef<SWidget> MakeRow(const UUplinkWeaponData* Gun, FName Mount);
+	TSharedPtr<SBox> GunBox;
+	TSharedPtr<SBox> OptionBox;
+	/** The options of the open mount */
+	TArray<TPair<FName, TSharedRef<SWidget>>> Choices;
+	/** The option under the mouse or with keyboard focus, None for the standard part. The stat bars show what it would change */
+	TOptional<FName> Hovered;
+	TWeakObjectPtr<AUplinkGunPreview> Preview;
+	TStrongObjectPtr<UTextureRenderTarget2D> Picture;
+	const UUplinkWeaponData* Gun = nullptr;
+	FName Mount;
+
+	void ShowGun(const UUplinkWeaponData* NewGun);
+	void ShowMount(FName NewMount);
+	/** The button for one mount, with the name of its part */
+	TSharedRef<SWidget> MakeMount(FName ForMount);
+	/** Null is the part the gun comes with */
+	FText GetPartName(FName ForMount, const FUplinkWeaponPart* Option) const;
 	/** The chosen part, or null for the one the gun comes with */
-	const FUplinkWeaponPart* Find(const UUplinkWeaponData* Gun, FName Mount) const;
-	FReply ShowNext(const UUplinkWeaponData* Gun, FName Mount);
+	const FUplinkWeaponPart* Find(FName ForMount) const;
+	/** One choice for the open mount. Option is null for the part the gun comes with */
+	TSharedRef<SWidget> MakeOption(const FUplinkWeaponPart* Option);
+	/** A bar for one stat. */
+	TSharedRef<SWidget> MakeStat(const TCHAR* Label, const TCHAR* Unit, TFunction<float(const FUplinkWeaponStats&)> Get, bool bMoreIsBetter);
+	/** Everything chosen, but with another part on the open mount */
+	TArray<FName> With(FName Id) const;
+	void Choose(FName Id);
 };
