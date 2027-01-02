@@ -14,6 +14,7 @@ class USoundAttenuation;
 class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UUplinkAnimInstance;
 class UUplinkMovementComponent;
 
 UCLASS(abstract)
@@ -51,7 +52,7 @@ public:
 	float GetSpreadDegrees() const;
 
 	void StartFire();
-	void StopFire() { bTriggerHeld = false; }
+	void StopFire();
 	void StartReload();
 	void SwitchWeapon();
 	void SetSprint(bool bOn);
@@ -92,12 +93,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundAttenuation> ShotAttenuation;
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TArray<TObjectPtr<USoundBase>> StepSounds;
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundAttenuation> StepAttenuation;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundBase> MagazineOutSound;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundBase> MagazineInSound;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundBase> ShellSound;
+	/** The pump or bolt after a reload */
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundBase> RackSound;
 
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void MouseLookInput(const FInputActionValue& Value) override;
 	virtual void DoAim(float Yaw, float Pitch) override;
 	virtual void DoMove(float Right, float Forward) override;
 	virtual void DoJumpStart() override;
+	virtual void Landed(const FHitResult& Hit) override;
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<USkeletalMeshComponent> FirstPersonGun;
@@ -114,6 +121,10 @@ private:
 	};
 	TArray<FCyclingPart> CyclingParts;
 	double CycleStartTime = -100.0;
+	/** The magazine on each gun, which a reload takes out */
+	TWeakObjectPtr<UStaticMeshComponent> FirstPersonMagazine, ThirdPersonMagazine;
+	/** How far into the reload, from 0 to 1. Kept on every machine. */
+	float ReloadPhase = 0.f;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Health) float Health = 100.f;
 	UPROPERTY(Replicated) float Armour = 0.f;
@@ -146,8 +157,7 @@ private:
 	FVector2D RecoilToApply = FVector2D::ZeroVector; // yaw, pitch
 	float RecoilToRecover = 0.f;
 	float LastPitch = 0.f;
-	float ReloadAlpha = 0.f;
-	FTransform IdleGrip;
+	bool bSprintHeld = false;
 
 	// Kept by the owner and the host, like the ammo
 	float Bloom = 0.f;
@@ -167,6 +177,12 @@ private:
 	float AimAlpha = 0.f;
 	float FocusAlpha = 0.f;
 	float GunKick = 0.f;
+
+	// How the gun moves in the hands
+	FRotator LastView = FRotator::ZeroRotator;
+	FVector2D Sway = FVector2D::ZeroVector; // yaw, pitch
+	float Stride = 0.f, BobPhase = 0.f, SprintAlpha = 0.f, LandDip = 0.f;
+	double DrawTime = -100.0;
 	double FlashEndTime = 0.0;
 	bool bDeathShown = false;
 	float StepDistance = 0.f;
@@ -179,10 +195,12 @@ private:
 	bool CanShootNow() const;
 	void SetSlot(uint8 NewSlot);
 	void ApplyWeaponVisuals();
-	void PlayArms(UAnimSequenceBase* Clip, bool bLoop, float Seconds = 0.f) const;
+	UUplinkAnimInstance* GetArms() const;
 	void AttachParts(USkeletalMeshComponent* Gun, const TArray<FUplinkWeaponPart>& Parts);
 	void StandUp();
 	void UpdateReload();
+	void UpdateReloadView(float DeltaTime);
+	void UpdateGunMotion(float DeltaTime);
 	void UpdateCycling();
 	void UpdateFiring(float DeltaTime);
 	void UpdateRecoil(float DeltaTime);

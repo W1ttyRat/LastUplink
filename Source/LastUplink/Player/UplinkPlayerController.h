@@ -39,6 +39,7 @@ public:
 
 protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundBase> HitSound;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundBase> HeadshotSound;
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundBase> KillSound;
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundBase> HurtSound;
 

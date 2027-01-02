@@ -119,6 +119,11 @@ public:
 	/** Turns the gun in the right hand so its handguard meets the left hand */
 	UPROPERTY(EditAnywhere) FRotator GripRotation = FRotator::ZeroRotator;
 
+	/** Where the left hand takes the magazine or the loading port, from where it holds the gun, in the gun mesh's space */
+	UPROPERTY(EditAnywhere) FVector ReloadHandOffset = FVector(0.f, -16.f, -15.f);
+	/** Loaded with single shells, so the magazine stays on the gun */
+	UPROPERTY(EditAnywhere) bool bLoadsShells = false;
+
 	/** Shows the left arm only while reloading, so it does not cover the view */
 	UPROPERTY(EditAnywhere) bool bHideLeftArm = false;
 

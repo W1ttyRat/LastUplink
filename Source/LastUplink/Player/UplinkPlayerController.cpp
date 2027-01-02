@@ -111,7 +111,7 @@ void AUplinkPlayerController::ClientHitConfirmed_Implementation(bool bHead, bool
 	LastHitTime = GetWorld()->GetTimeSeconds();
 	bLastHitHead = bHead;
 	bLastHitKill = bKill;
-	UGameplayStatics::PlaySound2D(this, bKill ? KillSound : HitSound, 1.f, bHead && !bKill ? 1.35f : 1.f);
+	UGameplayStatics::PlaySound2D(this, bKill ? KillSound : bHead ? HeadshotSound : HitSound, 1.f, FMath::FRandRange(0.96f, 1.04f));
 }
 
 void AUplinkPlayerController::ClientDamaged_Implementation(FVector_NetQuantize From)

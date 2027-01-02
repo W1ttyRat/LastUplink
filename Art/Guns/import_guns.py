@@ -16,17 +16,18 @@ TEXTURES = {
     "N": (unreal.TextureCompressionSettings.TC_NORMALMAP, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL),
     "ORM": (unreal.TextureCompressionSettings.TC_MASKS, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS),
 }
+# reload_hand: from that grip to the magazine or the loading port, in the gun's space
 # left_hand: where the idle pose has the left grip in the right hand's space, and where the gun wants it
 GUNS = {
-    "Rifle": dict(hide_left_arm=True, left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, 17, 14.6), eye_relief=24, hip_offset=(22, 11, -18),
+    "Rifle": dict(hide_left_arm=True, reload_hand=(0, -16, -15), left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, 17, 14.6), eye_relief=24, hip_offset=(22, 11, -18),
                   bloom_per_shot=0.35, bloom_max=2.8, bloom_recovery=7, recoil_pitch=0.6, recoil_yaw=0.3),
-    "Pistol": dict(hide_left_arm=False, left_hand=None, idle_anim="Pistol/MF_Pistol_Idle_ADS", sight_offset=(0, -4.25, 11.72), eye_relief=32, hip_offset=(42, 12, -18),
+    "Pistol": dict(hide_left_arm=False, reload_hand=(0, -3, -9), left_hand=None, idle_anim="Pistol/MF_Pistol_Idle_ADS", sight_offset=(0, -4.25, 11.72), eye_relief=32, hip_offset=(42, 12, -18),
                    bloom_per_shot=0.7, bloom_max=2.5, bloom_recovery=6, recoil_pitch=1.1, recoil_yaw=0.3),
     # These two are made here from nothing, so they list every stat. They borrow the rifle's animations
-    "Shotgun": dict(display_name="Shotgun", hide_left_arm=True, left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, 2.15, 13.3), eye_relief=24, hip_offset=(22, 11, -18),
+    "Shotgun": dict(display_name="Shotgun", hide_left_arm=True, reload_hand=(0, -20, -5), loads_shells=True, left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, 2.15, 13.3), eye_relief=24, hip_offset=(22, 11, -18),
                     damage=13, head_multiplier=1.25, pellets=9, pellet_spread=3.2, fire_rate=1.1, magazine_size=6, reload_seconds=2.8, falloff_start=600, falloff_end=2000, min_damage_scale=0.25,
                     hip_spread=1.0, aim_spread=0.3, move_spread=1.0, bloom_per_shot=0.5, bloom_max=0.5, bloom_recovery=4, recoil_pitch=3.2, recoil_yaw=0.6, aim_seconds=0.2),
-    "Sniper": dict(display_name="Sniper rifle", hide_left_arm=True, left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, -8.5, 14.8), eye_relief=10, hip_offset=(22, 11, -18),
+    "Sniper": dict(display_name="Sniper rifle", hide_left_arm=True, reload_hand=(0, -21, -7), left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, -8.5, 14.8), eye_relief=10, hip_offset=(22, 11, -18),
                    damage=90, head_multiplier=2.5, fire_rate=0.8, magazine_size=5, reload_seconds=2.6, falloff_start=5000, falloff_end=10000, min_damage_scale=0.85,
                    hip_spread=5, aim_spread=0, move_spread=5, bloom_per_shot=1, bloom_max=1, bloom_recovery=5, recoil_pitch=3.0, recoil_yaw=0.4, aim_seconds=0.35),
 }
@@ -225,6 +226,7 @@ for gun in [name for name in ONLY if name in GUNS]:
         grip = unreal.MathLibrary.quat_find_between_vectors(handguard, hand).rotator()
     data.set_editor_properties(dict(
         parts=parts, grip_rotation=grip, hide_left_arm=values["hide_left_arm"],
+        reload_hand_offset=unreal.Vector(*values["reload_hand"]), loads_shells=values.get("loads_shells", False),
         stats=stats, mesh=mesh, idle_anim=unreal.load_asset(f"{ANIMS}/{values['idle_anim']}"),
         sight_offset=unreal.Vector(*values["sight_offset"]), eye_relief=values["eye_relief"], hip_offset=unreal.Vector(*values["hip_offset"])))
     assets.save_loaded_asset(data)

@@ -166,8 +166,7 @@ struct FUplinkAnimProxy : public FAnimInstanceProxy
 
 	// First person arms
 	FPlayingClip Single;
-	float SingleRate = 1.f;
-	bool bSingleLoops = false;
+	FVector ShoulderShift = FVector::ZeroVector, HandShift = FVector::ZeroVector;
 
 	// Body, all read from the character
 	TArray<FPlayingClip> Legs;	// idle, falling and the walking clips that are fading in or out
@@ -181,9 +180,7 @@ struct FUplinkAnimProxy : public FAnimInstanceProxy
 		FAnimInstanceProxy::PreUpdate(Instance, DeltaTime);
 		if (Single.Clip)
 		{
-			const float Length = Single.Clip->GetPlayLength();
-			Single.Time += DeltaTime * SingleRate;
-			Single.Time = bSingleLoops ? FMath::Fmod(Single.Time, Length) : FMath::Min(Single.Time, Length);
+			Single.Time = FMath::Fmod(Single.Time + DeltaTime, Single.Clip->GetPlayLength());
 			return;
 		}
 		const AUplinkCharacter* Character = Cast<AUplinkCharacter>(Instance->GetOwningActor());
@@ -295,6 +292,19 @@ struct FUplinkAnimProxy : public FAnimInstanceProxy
 			Sample(Single, Output);
 			if (Find.bValid)
 			{
+				if (!HandShift.IsNearlyZero() || !ShoulderShift.IsNearlyZero())
+				{
+					FBodyPose Body(Output.Pose);
+					FTransform Hand = Body.Bones[Find.Arm[0][2]];
+					Hand.AddToTranslation(HandShift);
+					Body.Move(Find.Clavicle[0], ShoulderShift);
+					Body.Reach(Find.Arm[0], Hand, FVector(0.5f, 0.f, -1.f));
+					for (const FCompactPoseBoneIndex Bone : Output.Pose.ForEachBoneIndex())
+					{
+						Output.Pose[Bone] = Body.Local(Bone.GetInt());
+					}
+					Output.Pose.NormalizeRotations();
+				}
 				UntwistForearms(Output.Pose);
 			}
 			return true;
@@ -492,10 +502,14 @@ FAnimInstanceProxy* UUplinkAnimInstance::CreateAnimInstanceProxy()
 	return new FUplinkAnimProxy(this);
 }
 
-void UUplinkAnimInstance::PlayClip(UAnimSequenceBase* Clip, bool bLoop, float Seconds)
+void UUplinkAnimInstance::PlayClip(UAnimSequenceBase* Clip)
+{
+	GetProxyOnGameThread<FUplinkAnimProxy>().Single = { Clip, 0.f, 1.f };
+}
+
+void UUplinkAnimInstance::MoveLeftArm(const FVector& Shoulder, const FVector& Hand)
 {
 	FUplinkAnimProxy& Proxy = GetProxyOnGameThread<FUplinkAnimProxy>();
-	Proxy.Single = { Clip, 0.f, 1.f };
-	Proxy.SingleRate = Clip && Seconds > 0.f ? Clip->GetPlayLength() / Seconds : 1.f;
-	Proxy.bSingleLoops = bLoop;
+	Proxy.ShoulderShift = Shoulder;
+	Proxy.HandShift = Hand;
 }

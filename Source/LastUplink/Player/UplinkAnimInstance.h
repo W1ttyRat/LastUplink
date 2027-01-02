@@ -14,8 +14,10 @@ class LASTUPLINK_API UUplinkAnimInstance : public UAnimInstance
 	GENERATED_BODY()
 
 public:
-	/** For the first person arms: plays just this clip, over the given time or at its own speed if that is 0 */
-	void PlayClip(UAnimSequenceBase* Clip, bool bLoop, float Seconds = 0.f);
+	/** For the first person arms: loops just this clip */
+	void PlayClip(UAnimSequenceBase* Clip);
+	/** For the first person arms: moves the left shoulder and hand away from the clip's pose, in the mesh's space */
+	void MoveLeftArm(const FVector& Shoulder, const FVector& Hand);
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

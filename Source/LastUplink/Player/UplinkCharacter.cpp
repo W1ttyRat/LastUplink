@@ -37,8 +37,19 @@ namespace
 	constexpr float QuietSpeed = 250.f;			// crouching and walking while aiming make no sound
 	constexpr float LandingSpeed = 200.f;
 	constexpr float OwnStepVolume = 0.35f;
+	constexpr float RackAt = 0.76f;			// the pump or bolt moves after this part of a reload
 	constexpr float ProneEyeHeight = -14.f;		// from the centre of the crouched capsule, so 46 cm above the ground
-	const FVector ReloadOffset(6.f, -12.f, 8.f);	// brings the hands into view
+	constexpr double ClickBufferSeconds = 0.15;	// a click this early still fires
+	// A reload tips the gun towards the left hand
+	const FVector ReloadOffset(8.f, -1.f, 7.f);
+	const FRotator ReloadTilt(12.f, -16.f, 32.f);
+	const FVector MagazineDrop(0.f, -6.f, -34.f);	// out of view, in the gun mesh's space
+
+	/** Rises from 0 to 1 and falls back to 0 */
+	float Pulse(float Phase, float Start, float Full, float Ending, float End)
+	{
+		return FMath::SmoothStep(Start, Full, Phase) * (1.f - FMath::SmoothStep(Ending, End, Phase));
+	}
 }
 
 AUplinkCharacter::AUplinkCharacter(const FObjectInitializer& ObjectInitializer)
@@ -212,6 +223,8 @@ void AUplinkCharacter::ApplyWeaponVisuals()
 	}
 	GunParts.Reset();
 	CyclingParts.Reset();
+	ReloadPhase = 0.f;
+	DrawTime = GetWorld()->GetTimeSeconds();
 	const TArray<FUplinkWeaponPart> Parts = Weapon->GetParts(PartIds);
 	AttachParts(FirstPersonGun, Parts);
 	AttachParts(ThirdPersonGun, Parts);
@@ -223,15 +236,15 @@ void AUplinkCharacter::ApplyWeaponVisuals()
 		OpticOffset = Optic->SightOffset;
 		OpticRelief = Optic->EyeRelief;
 	}
-	PlayArms(Weapon->IdleAnim, true);
+	if (UUplinkAnimInstance* Arms = GetArms())
+	{
+		Arms->PlayClip(Weapon->IdleAnim);
+	}
 }
 
-void AUplinkCharacter::PlayArms(UAnimSequenceBase* Clip, bool bLoop, float Seconds) const
+UUplinkAnimInstance* AUplinkCharacter::GetArms() const
 {
-	if (UUplinkAnimInstance* Arms = Cast<UUplinkAnimInstance>(GetFirstPersonMesh()->GetAnimInstance()))
-	{
-		Arms->PlayClip(Clip, bLoop, Seconds);
-	}
+	return Cast<UUplinkAnimInstance>(GetFirstPersonMesh()->GetAnimInstance());
 }
 
 void AUplinkCharacter::AttachParts(USkeletalMeshComponent* Gun, const TArray<FUplinkWeaponPart>& Parts)
@@ -251,6 +264,10 @@ void AUplinkCharacter::AttachParts(USkeletalMeshComponent* Gun, const TArray<FUp
 		Component->SetupAttachment(Gun, Part.Mount);
 		Component->RegisterComponent();
 		GunParts.Add(Component);
+		if (Part.Mount == FName("Magazine"))
+		{
+			(Gun == FirstPersonGun ? FirstPersonMagazine : ThirdPersonMagazine) = Component;
+		}
 		if (!Part.CycleOffset.IsZero() || !Part.CycleTurn.IsZero())
 		{
 			CyclingParts.Add({ Component, Part.CycleOffset, Part.CycleTurn });
@@ -260,14 +277,10 @@ void AUplinkCharacter::AttachParts(USkeletalMeshComponent* Gun, const TArray<FUp
 
 void AUplinkCharacter::UpdateCycling()
 {
-	// Turn open, pull back, push forward and turn shut, inside the time between two shots
-	const float Phase = (GetWorld()->GetTimeSeconds() - CycleStartTime) * GetStats().FireRate;
-	const auto Pulse = [Phase](float Start, float Open, float Close, float End)
-	{
-		return FMath::SmoothStep(Start, Open, Phase) * (1.f - FMath::SmoothStep(Close, End, Phase));
-	};
-	const float Turn = Pulse(0.2f, 0.32f, 0.75f, 0.87f);
-	const float Slide = Pulse(0.32f, 0.48f, 0.55f, 0.75f);
+	// Turn open, pull back, push forward and turn shut, inside the time between two shots or at the end of a reload
+	const float Phase = ReloadPhase > RackAt ? (ReloadPhase - RackAt) / (1.f - RackAt) : (GetWorld()->GetTimeSeconds() - CycleStartTime) * GetStats().FireRate;
+	const float Turn = Pulse(Phase, 0.2f, 0.32f, 0.75f, 0.87f);
+	const float Slide = Pulse(Phase, 0.32f, 0.48f, 0.55f, 0.75f);
 	for (const FCyclingPart& Part : CyclingParts)
 	{
 		if (Part.Component.IsValid())
@@ -322,10 +335,7 @@ void AUplinkCharacter::StartReload()
 		return;
 	}
 	ReloadEndTime = GetWorld()->GetTimeSeconds() + GetStats().ReloadSeconds;
-	if (Weapon->ReloadAnim)
-	{
-		PlayArms(Weapon->ReloadAnim, false, GetStats().ReloadSeconds);
-	}
+	bTriggerHeld &= GetStats().bAutomatic; // an early click must not fire when the reload ends
 	ServerReload();
 }
 
@@ -346,7 +356,70 @@ void AUplinkCharacter::UpdateReload()
 	{
 		ReloadEndTime = 0.0;
 		Ammo[Slot] = GetStats().MagazineSize;
-		PlayArms(Weapon->IdleAnim, true);
+	}
+}
+
+void AUplinkCharacter::UpdateReloadView(float DeltaTime)
+{
+	const UUplinkWeaponData* Weapon = GetWeapon();
+	if (!Weapon)
+	{
+		return;
+	}
+	const float Before = ReloadPhase;
+	ReloadPhase = IsReloadShown() ? FMath::Min(1.f, ReloadPhase + DeltaTime / FMath::Max(GetStats().ReloadSeconds, 0.1f)) : 0.f;
+	const auto PlayAt = [this, Before](float Moment, USoundBase* Sound)
+	{
+		if (Before < Moment && ReloadPhase >= Moment)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, Sound, GetPawnViewLocation(), 1.f, FMath::FRandRange(0.95f, 1.05f), 0.f, StepAttenuation);
+		}
+	};
+
+	// The hand comes up from below, takes the magazine down out of view and brings a new one, or pushes in shell after shell
+	const float HandIn = Pulse(ReloadPhase, 0.f, 0.16f, 0.66f, 0.8f);
+	FVector Magazine = FVector::ZeroVector;
+	FVector Hand = Weapon->ReloadHandOffset;
+	if (Weapon->bLoadsShells)
+	{
+		constexpr int32 Shells = 4;
+		constexpr float From = 0.14f, Each = 0.13f;
+		for (int32 Shell = 0; Shell < Shells; ++Shell)
+		{
+			PlayAt(From + Each * (Shell + 0.5f), ShellSound);
+		}
+		const float Push = FMath::Clamp((ReloadPhase - From) / Each, 0.f, float(Shells));
+		Hand += FVector(0.f, -4.f, -9.f) * FMath::Square(FMath::Cos(Push * UE_PI));
+	}
+	else
+	{
+		Magazine = MagazineDrop * Pulse(ReloadPhase, 0.18f, 0.32f, 0.42f, 0.6f);
+		Hand += Magazine;
+		PlayAt(0.19f, MagazineOutSound);
+		PlayAt(0.57f, MagazineInSound);
+	}
+	if (!CyclingParts.IsEmpty())
+	{
+		PlayAt(RackAt + 0.05f, RackSound);
+	}
+
+	if (FirstPersonMagazine.IsValid())
+	{
+		FirstPersonMagazine->SetRelativeLocation(Magazine);
+	}
+	if (ThirdPersonMagazine.IsValid())
+	{
+		// The body's reload clip has the hand at the belt in the middle
+		ThirdPersonMagazine->SetVisibility(Weapon->bLoadsShells || ReloadPhase < 0.2f || ReloadPhase > 0.5f);
+	}
+	if (UUplinkAnimInstance* Arms = GetArms())
+	{
+		const FQuat GunToArms = GetFirstPersonMesh()->GetComponentQuat().Inverse() * FirstPersonGun->GetComponentQuat();
+		const FVector Low = FVector(0.f, -10.f, -35.f) * (Weapon->bHideLeftArm ? 1.f - HandIn : 0.f);
+		// Keeps the open end of the sleeve out of view
+		const FVector Shoulder = FVector(0.f, -14.f, -32.f) * (Weapon->bHideLeftArm && ReloadPhase > 0.f ? 1.f : Pulse(ReloadPhase, 0.f, 0.14f, 0.84f, 1.f));
+		const FVector Shift = (Hand + Low) * (Weapon->bHideLeftArm ? 1.f : HandIn);
+		Arms->MoveLeftArm(GunToArms.RotateVector(Shoulder), ReloadPhase > 0.f ? GunToArms.RotateVector(Shift) : FVector::ZeroVector);
 	}
 }
 
@@ -407,6 +480,7 @@ void AUplinkCharacter::DoJumpStart()
 
 void AUplinkCharacter::SetSprint(bool bOn)
 {
+	bSprintHeld = bOn;
 	Movement()->bWantsToSprint = bOn;
 	if (bOn)
 	{
@@ -492,14 +566,26 @@ void AUplinkCharacter::StartFire()
 	bTriggerHeld = IsAlive();
 }
 
+void AUplinkCharacter::StopFire()
+{
+	const double Early = NextShotTime - GetWorld()->GetTimeSeconds();
+	const bool bBuffered = GetWeapon() && !GetStats().bAutomatic && Early > 0.0 && Early < ClickBufferSeconds;
+	bTriggerHeld &= bBuffered;
+}
+
 void AUplinkCharacter::UpdateFiring(float DeltaTime)
 {
+	// Shooting stops a sprint, which goes on afterwards if the key is still down
+	if (bSprintHeld && !bTriggerHeld && GetWorld()->GetTimeSeconds() - LastShotTime > 0.25)
+	{
+		Movement()->bWantsToSprint = true;
+	}
 	const UUplinkWeaponData* Weapon = GetWeapon();
 	if (!bTriggerHeld || !Weapon || !CanShootNow() || IsReloading())
 	{
 		return;
 	}
-	Movement()->bWantsToSprint = false; // shooting stops a sprint
+	Movement()->bWantsToSprint = false;
 	if (Ammo[Slot] <= 0)
 	{
 		bTriggerHeld = false;
@@ -744,7 +830,12 @@ void AUplinkCharacter::TakeShot(float Damage, AUplinkCharacter* Shooter, bool bH
 	const AUplinkGameState* GS = GetWorld()->GetGameState<AUplinkGameState>();
 	if (!GS || !GS->CanDamage())
 	{
-		return; // warm-up
+		// Warm-up: only show that it hit
+		if (AUplinkPlayerController* Player = Shooter->GetController<AUplinkPlayerController>())
+		{
+			Player->ClientHitConfirmed(bHead, false);
+		}
+		return;
 	}
 	UplinkRules::ApplyDamage(Damage, Armour, Health);
 	UE_LOG(LogLastUplink, Verbose, TEXT("%s hit team %d for %.0f%s, health %.0f"), *Shooter->GetWeapon()->GetName(), Team, Damage, bHead ? TEXT(" (head)") : TEXT(""), Health);
@@ -913,13 +1004,14 @@ void AUplinkCharacter::Tick(float DeltaTime)
 	UpdateStance(DeltaTime);
 	UpdateSteps(DeltaTime);
 	UpdateReload();
+	UpdateReloadView(DeltaTime);
 	UpdateCycling();
+	UpdateGunMotion(DeltaTime);
 	GunKick = FMath::FInterpTo(GunKick, 0.f, DeltaTime, 14.f);
 	const float AimSpeed = 1.f / FMath::Max(GetStats().AimSeconds, 0.01f);
 	const bool bFocused = IsAiming() || (Movement()->bWantsToAim && !IsReloading());
 	AimAlpha = FMath::FInterpConstantTo(AimAlpha, IsAiming() ? 1.f : 0.f, DeltaTime, AimSpeed);
 	FocusAlpha = FMath::FInterpConstantTo(FocusAlpha, bFocused ? 1.f : 0.f, DeltaTime, AimSpeed);
-	ReloadAlpha = FMath::FInterpConstantTo(ReloadAlpha, IsReloading() ? 1.f : 0.f, DeltaTime, 5.f);
 	if (IsFiringPaused())
 	{
 		Bloom = FMath::Max(0.f, Bloom - GetStats().BloomRecovery * DeltaTime);
@@ -930,6 +1022,34 @@ void AUplinkCharacter::Tick(float DeltaTime)
 		UpdateFiring(DeltaTime);
 		UpdateRecoil(DeltaTime);
 	}
+}
+
+void AUplinkCharacter::UpdateGunMotion(float DeltaTime)
+{
+	if (DeltaTime <= 0.f)
+	{
+		return;
+	}
+	// The gun trails behind a turn, and its weight shows when walking, sprinting and landing
+	const FRotator View = GetBaseAimRotation();
+	const FRotator Turn = (View - LastView).GetNormalized();
+	LastView = View;
+	const FVector2D Trail(FMath::Clamp(-Turn.Yaw / DeltaTime * 0.012f, -3.f, 3.f), FMath::Clamp(-Turn.Pitch / DeltaTime * 0.012f, -2.5f, 2.5f));
+	Sway = FMath::Vector2DInterpTo(Sway, Trail, DeltaTime, 12.f);
+
+	const bool bFalling = Movement()->IsFalling();
+	const float Speed = GetVelocity().Size2D() / Movement()->MaxWalkSpeed;
+	Stride = FMath::FInterpTo(Stride, bFalling ? 0.f : FMath::Min(Speed, 1.5f), DeltaTime, 10.f);
+	BobPhase = FMath::Fmod(BobPhase + DeltaTime * 8.f * FMath::Clamp(Speed, 0.6f, 1.4f), UE_TWO_PI);
+	const bool bLowered = Speed > 1.1f && !bFalling && !IsReloadShown() && IsFiringPaused();
+	SprintAlpha = FMath::FInterpTo(SprintAlpha, bLowered ? 1.f : 0.f, DeltaTime, bLowered ? 9.f : 18.f);
+	LandDip = FMath::FInterpTo(LandDip, 0.f, DeltaTime, 9.f);
+}
+
+void AUplinkCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	LandDip = FMath::Clamp(-GetVelocity().Z / 600.f, 0.f, 1.f);
 }
 
 void AUplinkCharacter::UpdateSteps(float DeltaTime)
@@ -1001,23 +1121,22 @@ void AUplinkCharacter::UpdateViewmodel(const FMinimalViewInfo& View)
 	const FVector AimOffset = FVector(HasOptic() ? OpticRelief : Weapon->EyeRelief, 0.f, 0.f) - GunToView.RotateVector(Sight);
 	FVector Offset = FMath::Lerp(Weapon->HipOffset, AimOffset, Aim);
 	Offset.X -= GunKick * 2.5f;
-	const float Reload = FMath::SmoothStep(0.f, 1.f, ReloadAlpha);
-	Offset += ReloadOffset * Reload;
 	const float Loose = 1.f - Aim;
-	const float Stride = FMath::Clamp(GetVelocity().Size2D() / Movement()->MaxWalkSpeed, 0.f, 1.5f) * (Movement()->IsFalling() ? 0.f : Loose);
-	const float Time = GetWorld()->GetTimeSeconds();
-	Offset += FVector(0.f, FMath::Sin(Time * 8.f) * 0.5f, FMath::Sin(Time * 16.f) * 0.3f) * Stride;
-	const FQuat Kick = FRotator(GunKick * 2.f * Loose, 0.f, 0.f).Quaternion();
-	const FTransform Gun = FTransform(Kick * GunToView, Offset) * FTransform(View.Rotation, View.Location);
+	const float Reload = Pulse(ReloadPhase, 0.f, 0.14f, 0.84f, 1.f);
+	const float Seat = Weapon->bLoadsShells ? 0.f : Pulse(ReloadPhase, 0.57f, 0.6f, 0.6f, 0.7f); // the new magazine knocks the gun up
+	const float Lowered = SprintAlpha * Loose;
+	const float Drawing = 1.f - FMath::SmoothStep(0.0, 1.0, (GetWorld()->GetTimeSeconds() - DrawTime) / SwitchSeconds);
+	Offset += ReloadOffset * Reload + FVector(0.f, 0.f, 1.5f * Seat);
+	Offset += FVector(0.f, FMath::Sin(BobPhase) * 0.5f, FMath::Sin(BobPhase * 2.f) * 0.3f) * (Stride * Loose * (1.f + Lowered));
+	Offset += FVector(0.f, -2.f, -3.f) * Lowered + FVector(0.f, 0.f, -2.5f * LandDip * Loose - 16.f * Drawing);
+	const FQuat Tilt = (ReloadTilt * Reload + FRotator(3.f * Seat, 0.f, 0.f) + FRotator(-10.f, -28.f, -8.f) * Lowered
+		+ FRotator(-30.f * Drawing - 3.f * LandDip * Loose + Sway.Y * Loose, Sway.X * Loose, Sway.X * Loose) + FRotator(GunKick * 2.f * Loose, 0.f, 0.f)).Quaternion();
+	const FTransform Gun = FTransform(Tilt * GunToView, Offset) * FTransform(View.Rotation, View.Location);
 
-	// Hang the arms on the gun. A reload keeps the last idle grip, so its animation can move the gun and bring the hands into view.
+	// Hang the arms on the gun
 	USkeletalMeshComponent* Arms = GetFirstPersonMesh();
 	const FTransform Grip = FirstPersonGun->GetRelativeTransform() * Arms->GetSocketTransform(GunSocket, RTS_Component);
-	if (ReloadAlpha <= 0.f)
-	{
-		IdleGrip = Grip;
-	}
-	if (const FName LeftArm("upperarm_l"); Weapon->bHideLeftArm && ReloadAlpha <= 0.f)
+	if (const FName LeftArm("upperarm_l"); Weapon->bHideLeftArm && (ReloadPhase <= 0.f || ReloadPhase > 0.84f))
 	{
 		Arms->HideBoneByName(LeftArm, PBO_None);
 	}
@@ -1025,9 +1144,7 @@ void AUplinkCharacter::UpdateViewmodel(const FMinimalViewInfo& View)
 	{
 		Arms->UnHideBoneByName(LeftArm);
 	}
-	FTransform Anchor;
-	Anchor.Blend(Grip, IdleGrip, Reload);
-	FTransform ArmsTransform = Anchor.Inverse() * Gun;
+	FTransform ArmsTransform = Grip.Inverse() * Gun;
 	ArmsTransform.SetScale3D(Arms->GetComponentScale());
 	Arms->SetWorldTransform(ArmsTransform);
 
