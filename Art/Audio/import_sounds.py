@@ -1,4 +1,4 @@
-# Imports the sounds from build_sounds.py and points the character and controller blueprints at them.
+# Imports the sounds from build_sounds.py and points the blueprints and the guns from import_guns.py at them.
 # Run with the editor closed: UnrealEditor-Cmd LastUplink.uproject -run=pythonscript -script=<this file> -EnablePlugins=PythonScriptPlugin
 
 import glob
@@ -37,4 +37,8 @@ def set_defaults(name, values):
 
 set_defaults("BP_UplinkCharacter", dict(step_sounds=[sounds[f"S_Step_{n}"] for n in (1, 2, 3)], step_attenuation=falloff))
 set_defaults("BP_UplinkPlayerController", dict(hit_sound=sounds["S_Hit"], kill_sound=sounds["S_Kill"], hurt_sound=sounds["S_Hurt"]))
+for gun in ("Shotgun", "Sniper"):
+    data = unreal.load_asset(f"/Game/Uplink/Weapons/DA_{gun}")
+    data.set_editor_property("fire_sound", sounds[f"S_{gun}"])
+    assets.save_loaded_asset(data)
 unreal.log("Sounds imported")

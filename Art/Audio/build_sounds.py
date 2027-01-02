@@ -1,4 +1,4 @@
-# Synthesises the combat feedback sounds as WAV files next to this script. Run with: python build_sounds.py (needs numpy)
+# Synthesises the combat feedback, step and gun sounds as WAV files next to this script. Run with: python build_sounds.py (needs numpy)
 
 import os
 import wave
@@ -53,3 +53,33 @@ for number in range(1, 4):
     heel = sweep(t, 150 + 12 * number, 65, 50) * np.exp(-t * 45)
     scuff = noise(t, 300, 2600) * np.exp(-((t - 0.022) / 0.018) ** 2)
     save(f"S_Step_{number}", heel + 0.55 * scuff, 0.7)
+
+
+def shot(t, boom, crack, body, tail):
+    """Gunshot: a deep thump, a sharp crack and a rumble that dies away"""
+    thump = sweep(t, boom * 3.2, boom, 28) * np.exp(-t * 11)
+    sharp = noise(t, crack, 11000) * np.exp(-t * 75)
+    rumble = noise(t, 70, body) * np.exp(-t * 16)
+    echo = noise(t, 120, 900) * np.exp(-t * tail) * (1 - np.exp(-t * 40))
+    return np.tanh(2.2 * (thump + 0.9 * sharp + 0.9 * rumble + 0.28 * echo))
+
+
+def clack(t, at, pitch, level):
+    """Metal parts meeting at a moment"""
+    after = np.clip(t - at, 0, None)
+    ring = sum(np.sin(2 * np.pi * pitch * k * after) / k for k in (1, 1.47, 2.09)) * np.exp(-after * 75)
+    return level * (t > at) * (ring + 1.3 * noise(t, 700, 6500) * np.exp(-after * 95))
+
+
+def slide(t, start, end, level):
+    """Metal sliding on metal"""
+    return level * noise(t, 1500, 5200) * np.exp(-((t - (start + end) / 2) / ((end - start) / 2.5)) ** 4)
+
+
+# The pump and bolt are heard when AUplinkCharacter::UpdateCycling moves them. The times are parts of the time between two shots
+t, beat = clock(1.15), 1 / 1.1
+save("S_Shotgun", shot(t, 48, 900, 1500, 5.5) + slide(t, 0.32 * beat, 0.48 * beat, 0.07) + clack(t, 0.47 * beat, 820, 0.13)
+     + slide(t, 0.55 * beat, 0.75 * beat, 0.07) + clack(t, 0.74 * beat, 1050, 0.17), 0.95)
+t, beat = clock(1.6), 1 / 0.8
+save("S_Sniper", shot(t, 62, 2200, 2600, 3.2) + clack(t, 0.3 * beat, 1700, 0.07) + slide(t, 0.32 * beat, 0.48 * beat, 0.045) + clack(t, 0.47 * beat, 1250, 0.09)
+     + slide(t, 0.55 * beat, 0.75 * beat, 0.045) + clack(t, 0.74 * beat, 1400, 0.1) + clack(t, 0.86 * beat, 1900, 0.09), 0.95)

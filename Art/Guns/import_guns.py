@@ -22,6 +22,19 @@ GUNS = {
                   bloom_per_shot=0.35, bloom_max=2.8, bloom_recovery=7, recoil_pitch=0.6, recoil_yaw=0.3),
     "Pistol": dict(hide_left_arm=False, left_hand=None, idle_anim="Pistol/MF_Pistol_Idle_ADS", sight_offset=(0, -4.25, 11.72), eye_relief=32, hip_offset=(42, 12, -18),
                    bloom_per_shot=0.7, bloom_max=2.5, bloom_recovery=6, recoil_pitch=1.1, recoil_yaw=0.3),
+    # These two are made here from nothing, so they list every stat. They borrow the rifle's animations
+    "Shotgun": dict(display_name="Shotgun", hide_left_arm=True, left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, 2.15, 13.3), eye_relief=24, hip_offset=(22, 11, -18),
+                    damage=13, head_multiplier=1.25, pellets=9, pellet_spread=3.2, fire_rate=1.1, magazine_size=6, reload_seconds=2.8, falloff_start=600, falloff_end=2000, min_damage_scale=0.25,
+                    hip_spread=1.0, aim_spread=0.3, move_spread=1.0, bloom_per_shot=0.5, bloom_max=0.5, bloom_recovery=4, recoil_pitch=3.2, recoil_yaw=0.6, aim_seconds=0.2),
+    "Sniper": dict(display_name="Sniper rifle", hide_left_arm=True, left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, -8.5, 14.8), eye_relief=10, hip_offset=(22, 11, -18),
+                   damage=90, head_multiplier=2.5, fire_rate=0.8, magazine_size=5, reload_seconds=2.6, falloff_start=5000, falloff_end=10000, min_damage_scale=0.85,
+                   hip_spread=5, aim_spread=0, move_spread=5, bloom_per_shot=1, bloom_max=1, bloom_recovery=5, recoil_pitch=3.0, recoil_yaw=0.4, aim_seconds=0.35),
+}
+# What the parts a gun comes with need besides a mesh. cycle: how a pump or bolt moves between shots
+STANDARD = {
+    "Shotgun": {"Handguard": dict(cycle_offset=(0, -7.5, 0))},
+    "Sniper": {"Bolt": dict(cycle_offset=(0, -7, 0), cycle_turn=-60),
+               "Optic": dict(optic=True, sight_offset=(0, -13.5, 3.2), eye_relief=10, scope_fov=16)},
 }
 # Parts a player can choose, by mesh name. The numbers multiply the gun's stats, and every part needs an upside and a downside.
 # sight: the centre of an optic's window measured from its mount
@@ -42,7 +55,32 @@ OPTIONS = {
         "Magazine_Extended": dict(display_name="Extended", magazine_scale=1.5, reload_time_scale=1.25),
     },
 }
-STATS = ("bloom_per_shot", "bloom_max", "bloom_recovery", "recoil_pitch", "recoil_yaw")
+# The same for the parts that share the second set of textures
+EXTRAS = {
+    "Rifle": {
+        "Optic_Scope": dict(display_name="Scope", optic=True, sight_offset=(0, -9, 4.1), eye_relief=10, scope_fov=32, aim_time_scale=1.3),
+        "Underbarrel_Angled": dict(display_name="Angled foregrip", aim_time_scale=0.85, recoil_scale=1.1),
+    },
+    "Pistol": {
+        "Muzzle_Compensator": dict(display_name="Compensator", recoil_scale=0.75, hip_spread_scale=1.25),
+        "Underbarrel_Weight": dict(display_name="Front weight", hip_spread_scale=0.8, aim_time_scale=1.15),
+    },
+    "Shotgun": {
+        "Optic_RedDot": dict(display_name="Red dot", optic=True, sight_offset=(0, 3.05, 3.6), eye_relief=18, aim_time_scale=1.1),
+        "Muzzle_Choke": dict(display_name="Choke", pellet_spread_scale=0.75, aim_time_scale=1.2),
+        "Magazine_Extended": dict(display_name="Long tube", magazine_scale=4 / 3, reload_time_scale=1.25),
+        "Stock_Short": dict(display_name="No stock", aim_time_scale=0.75, recoil_scale=1.35),
+    },
+    "Sniper": {
+        "Optic_Short": dict(display_name="Short scope", optic=True, sight_offset=(0, -10, 2.6), eye_relief=10, scope_fov=32, aim_time_scale=0.75, range_scale=0.8),
+        "Muzzle_Suppressor": dict(display_name="Suppressor", suppressor=True, range_scale=0.6, aim_time_scale=1.1),
+        "Muzzle_Brake": dict(display_name="Muzzle brake", recoil_scale=0.65, aim_time_scale=1.1),
+        "Magazine_Extended": dict(display_name="Extended", magazine_scale=1.6, reload_time_scale=1.25),
+        "Underbarrel_Bipod": dict(display_name="Folded bipod", recoil_scale=0.75, hip_spread_scale=1.25),
+    },
+}
+STATS = ("damage", "head_multiplier", "pellets", "pellet_spread", "fire_rate", "magazine_size", "reload_seconds", "falloff_start", "falloff_end", "min_damage_scale",
+         "hip_spread", "aim_spread", "move_spread", "bloom_per_shot", "bloom_max", "bloom_recovery", "recoil_pitch", "recoil_yaw", "aim_seconds")
 
 assets = unreal.EditorAssetLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -67,7 +105,7 @@ def import_texture(gun, kind):
     return texture
 
 
-ONLY = sys.argv[1:] or [*GUNS, "Parts"]
+ONLY = sys.argv[1:] or [*GUNS, "Parts", "Extras"]
 textures = {name: {kind: import_texture(name, kind) for kind in TEXTURES} for name in ONLY}
 
 
@@ -127,6 +165,34 @@ def import_part(name, folder, material):
     return mesh
 
 
+def make_part(mount, mesh, values):
+    """A part from the plain values in the lists above."""
+    values = dict(values, mount=mount, mesh=mesh)
+    for key in ("sight_offset", "cycle_offset"):
+        if key in values:
+            values[key] = unreal.Vector(*values[key])
+    if "cycle_turn" in values:
+        values["cycle_turn"] = unreal.Rotator(pitch=values["cycle_turn"])
+    part = unreal.UplinkWeaponPart()
+    part.set_editor_properties(values)
+    return part
+
+
+def weapon_data(gun):
+    """The gun's data, new ones with the rifle's animations."""
+    path = f"{DEST}/DA_{gun}"
+    if assets.does_asset_exist(path):
+        return unreal.load_asset(path)
+    factory = unreal.DataAssetFactory()
+    factory.set_editor_property("data_asset_class", unreal.UplinkWeaponData)
+    data = tools.create_asset(f"DA_{gun}", DEST, unreal.UplinkWeaponData, factory)
+    rifle = unreal.load_asset(f"{DEST}/DA_Rifle")
+    for key in ("walk_anims", "jog_anims", "fall_anim", "reload_anim"):
+        data.set_editor_property(key, rifle.get_editor_property(key))
+    data.set_editor_property("display_name", GUNS[gun]["display_name"])
+    return data
+
+
 for gun in [name for name in ONLY if name in GUNS]:
     values = GUNS[gun]
     material = make_instance(gun)
@@ -145,14 +211,14 @@ for gun in [name for name in ONLY if name in GUNS]:
         name = os.path.splitext(os.path.basename(path))[0]
         if name.count("_") > 2:
             continue  # an optional part, with a variant name after the mount
-        part = unreal.UplinkWeaponPart()
-        part.set_editor_properties(dict(mount=name.split("_")[-1], mesh=import_part(name, gun, material)))
-        parts.append(part)
+        mount = name.split("_")[-1]
+        parts.append(make_part(mount, import_part(name, gun, material), STANDARD.get(gun, {}).get(mount, {})))
 
-    data = unreal.load_asset(f"{DEST}/DA_{gun}")
+    data = weapon_data(gun)
     stats = data.get_editor_property("stats")
     for key in STATS:
-        stats.set_editor_property(key, values[key])
+        if key in values:
+            stats.set_editor_property(key, values[key])
     grip = unreal.Rotator()
     if values["left_hand"]:
         hand, handguard = (unreal.Vector(*v) for v in values["left_hand"])
@@ -163,18 +229,22 @@ for gun in [name for name in ONLY if name in GUNS]:
         sight_offset=unreal.Vector(*values["sight_offset"]), eye_relief=values["eye_relief"], hip_offset=unreal.Vector(*values["hip_offset"])))
     assets.save_loaded_asset(data)
 
-if "Parts" in ONLY:
-    material = make_instance("Parts")
-    for gun, options in OPTIONS.items():
+sets = {"Parts": OPTIONS, "Extras": EXTRAS}
+if any(name in ONLY for name in sets):
+    materials = {name: make_instance(name) for name in sets if name in ONLY}
+    for gun in GUNS:
         parts = []
-        for name, values in options.items():
-            values = dict(values, mount=name.split("_")[0], mesh=import_part(f"SM_Uplink{gun}_{name}", "Parts", material))
-            if "sight_offset" in values:
-                values["sight_offset"] = unreal.Vector(*values["sight_offset"])
-            part = unreal.UplinkWeaponPart()
-            part.set_editor_properties(values)
-            parts.append(part)
+        for name, options in sets.items():
+            for part, values in options.get(gun, {}).items():
+                mesh = f"SM_Uplink{gun}_{part}"
+                mesh = import_part(mesh, "Parts", materials[name]) if name in ONLY else unreal.load_asset(f"{DEST}/Parts/{mesh}")
+                parts.append(make_part(part.split("_")[0], mesh, values))
         data = unreal.load_asset(f"{DEST}/DA_{gun}")
         data.set_editor_property("options", parts)
         assets.save_loaded_asset(data)
         unreal.log_warning(f"GUN {gun} has {len(data.get_editor_property('options'))} options")
+
+# The guns that can be dealt from gear level 1
+blueprint = unreal.load_asset("/Game/Uplink/Blueprints/BP_UplinkGameMode")
+unreal.get_default_object(blueprint.generated_class()).set_editor_property("main_guns", [unreal.load_asset(f"{DEST}/DA_{gun}") for gun in ("Shotgun", "Sniper", "Rifle")])
+assets.save_loaded_asset(blueprint, False)
