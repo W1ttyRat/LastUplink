@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "Engine/SkeletalMesh.h"
+#include "NiagaraSystem.h"
 #include "SUplinkMenu.h"
 #include "SUplinkSettings.h"
 #include "UplinkRules.h"
@@ -325,6 +326,24 @@ bool FUplinkMiscTest::RunTest(const FString&)
 	TestTrue("IPv4 with port", SUplinkMenu::IsValidAddress(TEXT("192.168.1.20:7777")));
 	TestFalse("Travel options are refused", SUplinkMenu::IsValidAddress(TEXT("1.2.3.4?game=x")));
 	TestFalse("Empty", SUplinkMenu::IsValidAddress(TEXT("")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkEffectsTest, "LastUplink.Weapons.Effects", UplinkTestFlags)
+bool FUplinkEffectsTest::RunTest(const FString&)
+{
+	for (const TCHAR* Name : { TEXT("Muzzle"), TEXT("Tracer"), TEXT("Impact"), TEXT("Blood") })
+	{
+		UNiagaraSystem* System = LoadObject<UNiagaraSystem>(nullptr, *FString::Printf(TEXT("/Game/Uplink/Effects/NS_%s.NS_%s"), Name, Name));
+		if (TestNotNull(Name, System))
+		{
+#if WITH_EDITOR
+			System->WaitForCompilationComplete();
+#endif
+			TestTrue(FString(Name) + TEXT(" compiles"), System->IsValid());
+			TestFalse(FString(Name) + TEXT(" ends by itself"), System->IsLooping());
+		}
+	}
 	return true;
 }
 

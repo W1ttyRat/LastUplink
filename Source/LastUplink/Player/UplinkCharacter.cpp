@@ -6,14 +6,16 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMeshActor.h"
 #include "EnhancedInputComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "LastUplink.h"
 #include "Net/UnrealNetwork.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
 #include "UplinkAnimInstance.h"
 #include "UplinkGameMode.h"
 #include "UplinkGameState.h"
@@ -26,6 +28,9 @@
 namespace
 {
 	constexpr float ShotRange = 20000.f;
+	constexpr float TracerSpeed = 60000.f;
+	constexpr float TracerLength = 300.f;		// the same as in Art/Effects/build_effects.py
+	constexpr float BulletHoleSeconds = 20.f;
 	constexpr double SwitchSeconds = 0.4;
 	constexpr double ShotTimeTolerance = 0.2;	// network jitter the host accepts
 	constexpr float OriginTolerance = 200.f;	// how far the owner's eye may be from where the host has it
@@ -645,7 +650,7 @@ void AUplinkCharacter::FireOnce()
 		const FVector End = Origin + Pellet * ShotRange;
 		FHitResult Hit;
 		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Origin, End, ECC_Visibility, Query);
-		HitWorld |= uint16(bHit) << Ends.Num();
+		HitWorld |= uint16(bHit && !Cast<AUplinkCharacter>(Hit.GetActor())) << Ends.Num();
 		Ends.Add(bHit ? Hit.ImpactPoint : End);
 	}
 	PlayShotEffects(Ends, HitWorld);
@@ -860,6 +865,19 @@ void AUplinkCharacter::MulticastShot_Implementation(const TArray<FVector_NetQuan
 	{
 		PlayShotEffects(Ends, HitWorld);
 	}
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	// Only the host knows who was hit. A shot that stopped early without hitting the level hit a player.
+	for (int32 Pellet = 0; Pellet < Ends.Num(); ++Pellet)
+	{
+		const FVector Back = GetActorLocation() - Ends[Pellet];
+		if (!(HitWorld & (1 << Pellet)) && Back.SizeSquared() < FMath::Square(ShotRange - OriginTolerance))
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, BloodEffect, Ends[Pellet], Back.Rotation(), FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+		}
+	}
 }
 
 void AUplinkCharacter::PlayShotEffects(const TArray<FVector_NetQuantize>& Ends, uint16 HitWorld)
@@ -875,43 +893,43 @@ void AUplinkCharacter::PlayShotEffects(const TArray<FVector_NetQuantize>& Ends, 
 	UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound, Muzzle, GetStats().bSuppressed ? SuppressedVolume : 1.f, 1.f, 0.f, ShotAttenuation);
 	if (!GetStats().bSuppressed)
 	{
+		MuzzleFlash->SetWorldLocation(Muzzle);
 		MuzzleFlash->SetVisibility(true);
 		FlashEndTime = GetWorld()->GetTimeSeconds() + 0.04;
+		if (!IsLocallyControlled() || !IsInScope())
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAttached(MuzzleEffect, MuzzleFlash, NAME_None, Muzzle, GetBaseAimRotation(), EAttachLocation::KeepWorldPosition, true, true, ENCPoolMethod::AutoRelease);
+		}
 	}
 	for (int32 Pellet = 0; Pellet < Ends.Num(); ++Pellet)
 	{
-		const FVector Line = Ends[Pellet] - Muzzle;
-		if (Line.SizeSquared() > FMath::Square(150.f))
+		const FVector End = Ends[Pellet];
+		const FVector Direction = (End - Muzzle).GetSafeNormal();
+		const float Distance = FVector::Dist(Muzzle, End);
+		if (Distance > TracerLength)
 		{
-			SpawnBox(Muzzle + Line * 0.5f, Line.Rotation(), FVector(Line.Size(), 1.f, 1.f), TracerMaterial, 0.05f);
+			if (UNiagaraComponent* Tracer = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, TracerEffect, Muzzle, Direction.Rotation(), FVector::OneVector, true, true, ENCPoolMethod::AutoRelease))
+			{
+				Tracer->SetVariableFloat(FName("Speed"), TracerSpeed);
+				Tracer->SetVariableFloat(FName("Lifetime"), (Distance - TracerLength) / TracerSpeed);
+			}
 		}
 		if (HitWorld & (1 << Pellet))
 		{
-			SpawnBox(Ends[Pellet], Line.Rotation(), FVector(4.f), ImpactMaterial, 10.f);
+			// The host sends only the point, so look up which way the surface faces
+			FCollisionObjectQueryParams Level(ECC_WorldStatic);
+			Level.AddObjectTypesToQuery(ECC_WorldDynamic);
+			FHitResult Surface;
+			const bool bFound = GetWorld()->LineTraceSingleByObjectType(Surface, End - Direction * 20.f, End + Direction * 20.f, Level);
+			const FVector Normal = bFound ? FVector(Surface.ImpactNormal) : -Direction;
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, ImpactEffect, End, Normal.Rotation(), FVector::OneVector, true, true, ENCPoolMethod::AutoRelease);
+			if (UDecalComponent* Hole = UGameplayStatics::SpawnDecalAtLocation(this, BulletHole, FVector(5.f, 5.f, 5.f), End, (-Normal).Rotation(), BulletHoleSeconds))
+			{
+				Hole->SetFadeScreenSize(0.001f);
+			}
 		}
 	}
 }
-
-void AUplinkCharacter::SpawnBox(const FVector& Location, const FRotator& Rotation, const FVector& SizeCm, UMaterialInterface* Material, float Life) const
-{
-	// Movable from the start, a static actor cannot be given a mesh while the game runs
-	const FTransform Transform(Rotation, Location, SizeCm / 100.f);
-	AStaticMeshActor* Box = GetWorld()->SpawnActorDeferred<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	if (!Box)
-	{
-		return;
-	}
-	Box->SetMobility(EComponentMobility::Movable);
-	UStaticMeshComponent* BoxComponent = Box->GetStaticMeshComponent();
-	BoxComponent->SetStaticMesh(BoxMesh);
-	BoxComponent->SetMaterial(0, Material);
-	BoxComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	BoxComponent->SetCastShadow(false);
-	Box->InitialLifeSpan = Life;
-	Box->FinishSpawning(Transform);
-}
-
-// --- Death ---
 
 void AUplinkCharacter::FellOutOfWorld(const UDamageType& DamageType)
 {

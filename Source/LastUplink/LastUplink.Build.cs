@@ -19,6 +19,7 @@ public class LastUplink : ModuleRules
 			"AIModule",
 			"StateTreeModule",
 			"GameplayStateTreeModule",
+			"Niagara",
 			"UMG",
 			"Slate",
 			"SlateCore",

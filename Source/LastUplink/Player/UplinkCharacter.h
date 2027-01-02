@@ -9,6 +9,7 @@
 #include "UplinkCharacter.generated.h"
 
 class UMaterialInterface;
+class UNiagaraSystem;
 class UPointLightComponent;
 class USoundAttenuation;
 class USoundBase;
@@ -87,9 +88,12 @@ protected:
 	/** The armbands of each team */
 	UPROPERTY(EditDefaultsOnly, Category = "Outfit") TArray<TObjectPtr<UMaterialInterface>> TeamMaterials;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UStaticMesh> BoxMesh;
-	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UMaterialInterface> TracerMaterial;
-	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UMaterialInterface> ImpactMaterial;
+	/** Made by Art/Effects/build_effects.py. They point along X: out of the barrel, or away from what was hit. */
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UNiagaraSystem> MuzzleEffect;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UNiagaraSystem> TracerEffect;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UNiagaraSystem> ImpactEffect;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UNiagaraSystem> BloodEffect;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UMaterialInterface> BulletHole;
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundAttenuation> ShotAttenuation;
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TArray<TObjectPtr<USoundBase>> StepSounds;
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundAttenuation> StepAttenuation;
@@ -222,7 +226,6 @@ private:
 	void ShowDeath();
 	/** One end per pellet. Bit N of HitWorld is set if pellet N hit the level */
 	void PlayShotEffects(const TArray<FVector_NetQuantize>& Ends, uint16 HitWorld);
-	void SpawnBox(const FVector& Location, const FRotator& Rotation, const FVector& SizeCm, UMaterialInterface* Material, float Life) const;
 
 	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize10 Origin, FVector_NetQuantizeNormal Direction, int32 Seed);
 	UFUNCTION(Server, Reliable) void ServerReload();
