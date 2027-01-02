@@ -20,6 +20,15 @@ void AUplinkPlayerController::SetupInputComponent()
 	Super::SetupInputComponent();
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AUplinkPlayerController::ToggleMenu);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &AUplinkPlayerController::ToggleMenu); // Escape ends Play In Editor
+	InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &AUplinkPlayerController::ToggleProne);
+}
+
+void AUplinkPlayerController::ToggleProne()
+{
+	if (AUplinkCharacter* Me = GetPawn<AUplinkCharacter>())
+	{
+		Me->ToggleProne();
+	}
 }
 
 void AUplinkPlayerController::BeginPlay()
@@ -144,7 +153,14 @@ void AUplinkPlayerController::AutoPlay()
 	{
 		SetControlRotation(Aim);
 		Me->SetScope(FMath::Fmod(Time, 4.0) < 2.5);
-		if (Me->IsCrouched() != (FMath::Fmod(Time + GetUniqueID(), 5.0) < 1.5))
+		if (const bool bLie = FMath::Fmod(Time + GetUniqueID(), 9.0) < 2.5; bLie || Me->IsProne())
+		{
+			if (bLie != Me->IsProne())
+			{
+				Me->ToggleProne();
+			}
+		}
+		else if (Me->IsCrouched() != (FMath::Fmod(Time + GetUniqueID(), 5.0) < 1.5))
 		{
 			Me->ToggleCrouch();
 		}

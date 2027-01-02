@@ -53,8 +53,12 @@ public:
 	void ReleaseAim();
 	void SetScope(bool bOn);
 	void ToggleCrouch();
+	void ToggleProne();
+	bool IsProne() const;
 
 	virtual void Tick(float DeltaTime) override;
+	virtual FVector GetPawnViewLocation() const override;
+	virtual FRotator GetBaseAimRotation() const override;
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
@@ -97,6 +101,7 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_Weapons) TArray<FName> PartIds;
 	UPROPERTY(ReplicatedUsing = OnRep_Slot) uint8 ReplicatedSlot = 0;
 	UPROPERTY(Replicated) bool bReplicatedAiming = false;
+	UPROPERTY(Replicated) bool bReplicatedProne = false;
 
 	UFUNCTION() void OnRep_Health();
 	UFUNCTION() void OnRep_Weapons();
@@ -131,6 +136,7 @@ private:
 		double Time;
 		FVector Location;
 		float HalfHeight;
+		FVector Prone; // see UplinkRules::TraceBody
 	};
 	TArray<FSnapshot> History;
 	double NextAllowedShot = 0.0;
@@ -139,6 +145,7 @@ private:
 	float FocusAlpha = 0.f;
 	double FlashEndTime = 0.0;
 	bool bDeathShown = false;
+	bool bProneShown = false;
 	float StepDistance = 0.f;
 	FName OpticMount;
 	FVector OpticOffset = FVector::ZeroVector;
@@ -149,10 +156,13 @@ private:
 	void SetSlot(uint8 NewSlot);
 	void ApplyWeaponVisuals();
 	void AttachParts(USkeletalMeshComponent* Gun, const TArray<FUplinkWeaponPart>& Parts);
+	void StandUp();
 	void UpdateReload();
 	void UpdateFiring(float DeltaTime);
 	void UpdateRecoil(float DeltaTime);
-	void UpdateCrouchView(float DeltaTime);
+	float GetEyeHeight() const;
+	void UpdateStance(float DeltaTime);
+	FSnapshot MakeSnapshot(double Time) const;
 	void UpdateSteps(float DeltaTime);
 	void FireOnce();
 	void AddBloom();

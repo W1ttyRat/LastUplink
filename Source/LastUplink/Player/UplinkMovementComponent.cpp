@@ -1,4 +1,4 @@
-// Predicted sprinting and aiming.
+// Predicted sprinting, aiming and lying down.
 
 #include "UplinkMovementComponent.h"
 #include "Engine/World.h"
@@ -15,22 +15,23 @@ namespace
 		bool bSprint = false;
 		bool bAim = false;
 		bool bScope = false;
+		bool bProne = false;
 
 		virtual void Clear() override
 		{
 			Super::Clear();
-			bSprint = bAim = bScope = false;
+			bSprint = bAim = bScope = bProne = false;
 		}
 
 		virtual uint8 GetCompressedFlags() const override
 		{
-			return Super::GetCompressedFlags() | (bSprint ? FLAG_Custom_0 : 0) | (bAim ? FLAG_Custom_1 : 0) | (bScope ? FLAG_Custom_2 : 0);
+			return Super::GetCompressedFlags() | (bSprint ? FLAG_Custom_0 : 0) | (bAim ? FLAG_Custom_1 : 0) | (bScope ? FLAG_Custom_2 : 0) | (bProne ? FLAG_Custom_3 : 0);
 		}
 
 		virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* InCharacter, float MaxDelta) const override
 		{
 			const FUplinkSavedMove* Other = static_cast<const FUplinkSavedMove*>(NewMove.Get());
-			return bSprint == Other->bSprint && bAim == Other->bAim && bScope == Other->bScope && Super::CanCombineWith(NewMove, InCharacter, MaxDelta);
+			return bSprint == Other->bSprint && bAim == Other->bAim && bScope == Other->bScope && bProne == Other->bProne && Super::CanCombineWith(NewMove, InCharacter, MaxDelta);
 		}
 
 		virtual void SetMoveFor(ACharacter* C, float InDeltaTime, FVector const& NewAccel, FNetworkPredictionData_Client_Character& ClientData) override
@@ -40,6 +41,7 @@ namespace
 			bSprint = Movement->bWantsToSprint;
 			bAim = Movement->bWantsToAim;
 			bScope = Movement->bWantsToScope;
+			bProne = Movement->bWantsToProne;
 		}
 	};
 
@@ -84,6 +86,10 @@ float UUplinkMovementComponent::GetMaxSpeed() const
 	{
 		return SprintSpeed;
 	}
+	if (IsProne())
+	{
+		return ProneSpeed;
+	}
 	return Super::GetMaxSpeed() * ((bWantsToAim || bWantsToScope) && !IsCrouching() ? AimSpeedScale : 1.f);
 }
 
@@ -98,6 +104,7 @@ void UUplinkMovementComponent::UpdateFromCompressedFlags(uint8 Flags)
 	bWantsToSprint = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
 	bWantsToAim = (Flags & FSavedMove_Character::FLAG_Custom_1) != 0;
 	bWantsToScope = (Flags & FSavedMove_Character::FLAG_Custom_2) != 0;
+	bWantsToProne = (Flags & FSavedMove_Character::FLAG_Custom_3) != 0;
 }
 
 FNetworkPredictionData_Client* UUplinkMovementComponent::GetPredictionData_Client() const

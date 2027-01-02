@@ -37,8 +37,9 @@ namespace UplinkRules
 	/**
 	 * Tests a shot against a player's hit volume (head sphere and body capsule).
 	 * Centre and HalfHeight describe the collision capsule at the time the shooter saw it.
+	 * Prone is the level direction a lying player faces, or zero for anyone upright.
 	 */
-	bool TraceBody(const FVector& Start, const FVector& End, const FVector& Centre, float HalfHeight, bool& bOutHead, float& OutDistance);
+	bool TraceBody(const FVector& Start, const FVector& End, const FVector& Centre, float HalfHeight, bool& bOutHead, float& OutDistance, const FVector& Prone = FVector::ZeroVector);
 
 	/** Shots due this frame on a fixed clock, so fire rate does not depend on frame rate. */
 	int32 ConsumeShots(double Now, double DeltaTime, double Interval, double& InOutNextShot, int32 MaxShots);

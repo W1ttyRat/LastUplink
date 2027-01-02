@@ -1,4 +1,4 @@
-// Character movement with predicted sprinting and aiming, and no movement during the freeze phase.
+// Character movement with predicted sprinting, aiming and lying down, and no movement during the freeze phase.
 
 #pragma once
 
@@ -16,6 +16,7 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Uplink") float SprintSpeed = 600.f;
 	UPROPERTY(EditDefaultsOnly, Category = "Uplink") float AimSpeedScale = 0.6f;
+	UPROPERTY(EditDefaultsOnly, Category = "Uplink") float ProneSpeed = 100.f;
 
 	/** Player intent, sent to the host inside each move */
 	bool bWantsToSprint = false;
@@ -23,8 +24,11 @@ public:
 	bool bWantsToAim = false;
 	/** Right click tapped: looking down the sights */
 	bool bWantsToScope = false;
+	/** Lying down, which is a crouch with a lower body */
+	bool bWantsToProne = false;
 
 	bool IsSprinting() const;
+	bool IsProne() const { return bWantsToProne && IsCrouching(); }
 
 	virtual float GetMaxSpeed() const override;
 	virtual bool CanAttemptJump() const override;

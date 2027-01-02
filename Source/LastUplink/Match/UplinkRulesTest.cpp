@@ -159,6 +159,14 @@ bool FUplinkHitTest::RunTest(const FString&)
 	TestFalse("Over the head", Shoot(0.f, 195.f));
 	TestFalse("Over a crouched player", Shoot(0.f, 170.f, 60.f));
 	TestTrue("Crouched head", Shoot(0.f, 98.f, 60.f) && bHead);
+
+	// Lying down, facing the shooter and then side on
+	const FVector Low(1000.f, 0.f, 60.f);
+	const auto ShootLow = [&](const FVector& Prone, float Y, float Z) { return TraceBody(FVector(0.f, Y, Z), FVector(5000.f, Y, Z), Low, 60.f, bHead, Distance, Prone); };
+	TestFalse("Over a lying player", ShootLow(-FVector::XAxisVector, 0.f, 60.f));
+	TestTrue("Lying head", ShootLow(-FVector::XAxisVector, 0.f, 36.f) && bHead);
+	TestTrue("Lying legs", ShootLow(FVector::YAxisVector, -120.f, 25.f) && !bHead);
+	TestFalse("Nothing in front of a lying head", ShootLow(FVector::YAxisVector, 60.f, 25.f));
 	TestFalse("A wall in front stops the shot", TraceBody(FVector(0.f, 0.f, 120.f), FVector(900.f, 0.f, 120.f), Centre, 96.f, bHead, Distance));
 	return true;
 }

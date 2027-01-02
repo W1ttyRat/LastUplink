@@ -192,6 +192,7 @@ TSharedRef<SWidget> SUplinkMenu::MakeControlsPage() const
 	}
 	return Rows;
 }
+		{ TEXT("Lie down"), TEXT("Z") },
 
 void SUplinkMenu::AddPage(const TCHAR* Title, float Width, const TSharedRef<SWidget>& Content)
 {

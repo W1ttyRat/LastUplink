@@ -47,6 +47,7 @@ protected:
 private:
 	TSharedPtr<class SWidget> Menu;
 	void ToggleMenu();
+	void ToggleProne();
 #if !UE_BUILD_SHIPPING
 	void AutoPlay();
 #endif

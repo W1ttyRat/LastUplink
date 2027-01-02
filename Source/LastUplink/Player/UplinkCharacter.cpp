@@ -37,6 +37,7 @@ namespace
 	constexpr float QuietSpeed = 250.f;			// crouching and walking while aiming make no sound
 	constexpr float LandingSpeed = 200.f;
 	constexpr float OwnStepVolume = 0.35f;
+	constexpr float ProneEyeHeight = -14.f;		// from the centre of the crouched capsule, so 46 cm above the ground
 	const FVector ReloadOffset(6.f, -12.f, 8.f);	// brings the hands into view
 }
 
@@ -85,6 +86,7 @@ void AUplinkCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AUplinkCharacter, PartIds);
 	DOREPLIFETIME(AUplinkCharacter, ReplicatedSlot);
 	DOREPLIFETIME_CONDITION(AUplinkCharacter, bReplicatedAiming, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(AUplinkCharacter, bReplicatedProne, COND_SkipOwner);
 }
 
 UUplinkMovementComponent* AUplinkCharacter::Movement() const
@@ -106,6 +108,11 @@ const FUplinkWeaponStats& AUplinkCharacter::GetStats() const
 bool AUplinkCharacter::IsAiming() const
 {
 	return IsAlive() && !IsReloading() && (GetLocalRole() == ROLE_SimulatedProxy ? bReplicatedAiming : Movement()->bWantsToScope);
+}
+
+bool AUplinkCharacter::IsProne() const
+{
+	return GetLocalRole() == ROLE_SimulatedProxy ? bReplicatedProne && IsCrouched() : Movement()->IsProne();
 }
 
 bool AUplinkCharacter::CanShootNow() const
@@ -334,7 +341,7 @@ void AUplinkCharacter::DoJumpStart()
 {
 	if (IsAlive())
 	{
-		UnCrouch();
+		StandUp();
 		Super::DoJumpStart();
 	}
 }
@@ -344,7 +351,7 @@ void AUplinkCharacter::SetSprint(bool bOn)
 	Movement()->bWantsToSprint = bOn;
 	if (bOn)
 	{
-		UnCrouch();
+		StandUp();
 		SetScope(false);
 	}
 }
@@ -382,7 +389,11 @@ void AUplinkCharacter::ToggleCrouch()
 	{
 		return;
 	}
-	if (IsCrouched())
+	if (IsProne())
+	{
+		Movement()->bWantsToProne = false; // up to a crouch
+	}
+	else if (IsCrouched())
 	{
 		UnCrouch();
 	}
@@ -390,6 +401,29 @@ void AUplinkCharacter::ToggleCrouch()
 	{
 		Crouch();
 	}
+}
+
+void AUplinkCharacter::ToggleProne()
+{
+	if (!IsAlive())
+	{
+		return;
+	}
+	if (IsProne())
+	{
+		StandUp();
+	}
+	else
+	{
+		Movement()->bWantsToProne = true;
+		Crouch();
+	}
+}
+
+void AUplinkCharacter::StandUp()
+{
+	Movement()->bWantsToProne = false;
+	UnCrouch();
 }
 
 // --- Shooting ---
@@ -545,6 +579,11 @@ void AUplinkCharacter::ClientCorrectAmmo_Implementation(uint8 InSlot, int32 InAm
 	}
 }
 
+AUplinkCharacter::FSnapshot AUplinkCharacter::MakeSnapshot(double Time) const
+{
+	return { Time, GetActorLocation(), GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), IsProne() ? GetActorForwardVector() : FVector::ZeroVector };
+}
+
 AUplinkCharacter::FSnapshot AUplinkCharacter::GetSnapshotAt(double Time) const
 {
 	for (int32 Index = History.Num() - 1; Index > 0; --Index)
@@ -554,14 +593,14 @@ AUplinkCharacter::FSnapshot AUplinkCharacter::GetSnapshotAt(double Time) const
 		if (Before.Time <= Time && Time <= After.Time)
 		{
 			const float Alpha = (Time - Before.Time) / FMath::Max(After.Time - Before.Time, UE_SMALL_NUMBER);
-			return { Time, FMath::Lerp(Before.Location, After.Location, Alpha), After.HalfHeight };
+			return { Time, FMath::Lerp(Before.Location, After.Location, Alpha), After.HalfHeight, After.Prone };
 		}
 	}
 	if (!History.IsEmpty() && Time < History[0].Time)
 	{
 		return History[0];
 	}
-	return { Time, GetActorLocation(), GetCapsuleComponent()->GetScaledCapsuleHalfHeight() };
+	return MakeSnapshot(Time);
 }
 
 void AUplinkCharacter::ResolveShot(const FVector& Origin, const FVector& Direction)
@@ -596,7 +635,7 @@ void AUplinkCharacter::ResolveShot(const FVector& Origin, const FVector& Directi
 		const FSnapshot Seen = It->GetSnapshotAt(SeenTime);
 		bool bThisHead;
 		float ThisDistance;
-		if (UplinkRules::TraceBody(Origin, End, Seen.Location, Seen.HalfHeight, bThisHead, ThisDistance) && ThisDistance < Distance)
+		if (UplinkRules::TraceBody(Origin, End, Seen.Location, Seen.HalfHeight, bThisHead, ThisDistance, Seen.Prone) && ThisDistance < Distance)
 		{
 			Victim = *It;
 			bHead = bThisHead;
@@ -766,7 +805,8 @@ void AUplinkCharacter::Tick(float DeltaTime)
 	if (HasAuthority())
 	{
 		bReplicatedAiming = Movement()->bWantsToScope;
-		History.Add({ Now, GetActorLocation(), GetCapsuleComponent()->GetScaledCapsuleHalfHeight() });
+		bReplicatedProne = Movement()->IsProne();
+		History.Add(MakeSnapshot(Now));
 		const double Oldest = Now - UplinkRules::MaxRewindSeconds - 0.1;
 		const int32 FirstKept = History.IndexOfByPredicate([Oldest](const FSnapshot& Entry) { return Entry.Time >= Oldest; });
 		if (FirstKept > 0)
@@ -775,6 +815,7 @@ void AUplinkCharacter::Tick(float DeltaTime)
 		}
 	}
 
+	UpdateStance(DeltaTime);
 	UpdateSteps(DeltaTime);
 	UpdateReload();
 	const float AimSpeed = 1.f / FMath::Max(GetStats().AimSeconds, 0.01f);
@@ -791,7 +832,6 @@ void AUplinkCharacter::Tick(float DeltaTime)
 	{
 		UpdateFiring(DeltaTime);
 		UpdateRecoil(DeltaTime);
-		UpdateCrouchView(DeltaTime);
 	}
 }
 
@@ -894,16 +934,16 @@ void AUplinkCharacter::UpdateViewmodel(const FMinimalViewInfo& View)
 	MuzzleFlash->SetWorldLocation(View.Location + (Muzzle - View.Location) * View.FirstPersonScale);
 }
 
-// --- Crouching ---
-// shortcut: the template has no crouch animation, so the body sinks into the floor to match the lower hit volume.
-// Replace with real crouch animations when we make our own character.
+// --- Crouching and lying down ---
+// shortcut: the template has no such animations, so a crouched body sinks into the floor and a lying one is the standing pose tipped over,
+// both matching their hit volumes. Lying down keeps the crouched collision, so nobody can crawl under anything. Replace with real crouch animations when we make our own character.
 
 void AUplinkCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
 	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
 	BaseTranslationOffset.Z = GetDefault<AUplinkCharacter>(GetClass())->GetMesh()->GetRelativeLocation().Z - HalfHeightAdjust;
 	GetMesh()->SetRelativeLocation(BaseTranslationOffset);
-	// The capsule centre just dropped, so lift the eye by the same amount and let UpdateCrouchView lower it smoothly
+	// The capsule centre just dropped, so lift the eye by the same amount and let UpdateStance lower it smoothly
 	GetFirstPersonCameraComponent()->AddRelativeLocation(FVector(0.f, 0.f, HalfHeightAdjust));
 }
 
@@ -913,9 +953,45 @@ void AUplinkCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeigh
 	GetFirstPersonCameraComponent()->AddRelativeLocation(FVector(0.f, 0.f, -HalfHeightAdjust));
 }
 
-void AUplinkCharacter::UpdateCrouchView(float DeltaTime)
+float AUplinkCharacter::GetEyeHeight() const
 {
+	return IsProne() ? ProneEyeHeight : (IsCrouched() ? CrouchedEyeHeight : BaseEyeHeight);
+}
+
+FVector AUplinkCharacter::GetPawnViewLocation() const
+{
+	return GetActorLocation() + FVector(0.f, 0.f, GetEyeHeight());
+}
+
+FRotator AUplinkCharacter::GetBaseAimRotation() const
+{
+	// Only the third-person animation uses this. Its body is tipped over, so looking ahead means looking up
+	FRotator Aim = Super::GetBaseAimRotation();
+	if (IsProne())
+	{
+		Aim.Pitch = FMath::Min(FRotator::NormalizeAxis(Aim.Pitch) + 90.0, 89.0);
+	}
+	return Aim;
+}
+
+void AUplinkCharacter::UpdateStance(float DeltaTime)
+{
+	if (IsProne() != bProneShown)
+	{
+		bProneShown = !bProneShown;
+		const USkeletalMeshComponent* Standing = GetDefault<AUplinkCharacter>(GetClass())->GetMesh();
+		const FQuat Upright = Standing->GetRelativeRotation().Quaternion();
+		BaseRotationOffset = bProneShown ? FRotator(-90.f, 0.f, 0.f).Quaternion() * Upright : Upright;
+		BaseTranslationOffset.X = bProneShown ? -145.f : Standing->GetRelativeLocation().X;
+		if (IsCrouched())
+		{
+			const float Sunk = Standing->GetRelativeLocation().Z - (GetDefaultHalfHeight() - GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight());
+			BaseTranslationOffset.Z = bProneShown ? 14.f - GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() : Sunk;
+		}
+		GetMesh()->SetRelativeLocationAndRotation(BaseTranslationOffset, BaseRotationOffset);
+	}
+
 	FVector Location = GetFirstPersonCameraComponent()->GetRelativeLocation();
-	Location.Z = FMath::FInterpConstantTo(Location.Z, IsCrouched() ? CrouchedEyeHeight : BaseEyeHeight, DeltaTime, 400.f);
+	Location.Z = FMath::FInterpConstantTo(Location.Z, GetEyeHeight(), DeltaTime, 400.f);
 	GetFirstPersonCameraComponent()->SetRelativeLocation(Location);
 }
