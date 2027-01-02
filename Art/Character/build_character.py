@@ -458,8 +458,8 @@ under = Part(np.concatenate([p.points for p in head_parts]), [], [], np.concaten
 hood = hood.part(under)
 
 
-def bunches(base, count, share, length, width):
-    """Cards of strands rooted on a surface. share says how much of them a spot gets, 0 to 1."""
+def bunches(base, count, share, length, width, gap=4.2, way=lambda m: (0, 0, -1)):
+    """Cards of strands rooted on a surface. share says how much of them a spot gets, 0 to 1, and way where they hang."""
     faces = [(f, np.mean(base.points[f], axis=0)) for f in base.faces]
     areas = [share(m) * np.linalg.norm(np.cross(base.points[f[1]] - base.points[f[0]], base.points[f[2]] - base.points[f[0]])) for f, m in faces]
     strands = Builder("Strands")
@@ -469,7 +469,7 @@ def bunches(base, count, share, length, width):
         tries += 1
         f, m = random.choices(faces, areas)[0]
         root_at = Vector(m)
-        if any((root_at - p).length < 4.2 for p in placed[-400:]):
+        if any((root_at - p).length < gap for p in placed[-400:]):
             continue
         placed.append(root_at)
         q = [Vector(base.points[v]) for v in f]
@@ -478,13 +478,14 @@ def bunches(base, count, share, length, width):
         if middle and root_at.z < 150 and out.dot(root_at - middle) < 0:
             out = -out
         # Hang down along the surface, a little away from it
-        fall = Vector((random.uniform(-.35, .35), random.uniform(-.35, .35), -1))
+        fall = Vector(way(m)) + Vector((random.uniform(-.35, .35), random.uniform(-.35, .35), 0))
         fall = (fall - out * fall.dot(out) * .85 + out * .22).normalized()
         side = out.cross(fall).normalized()
         long, wide = length * random.uniform(.7, 1.25), width * random.uniform(.8, 1.25)
+        lift = length / 19  # short ones lie flatter
         pick = random.randrange(4) / 4
         start = len(strands.points)
-        line = [root_at - fall * 2 + out * .3, root_at + fall * long * .5 + out * random.uniform(1, 2.5), root_at + fall * long + out * random.uniform(-.5, 1.5)]
+        line = [root_at - fall * 2 + out * .3 * lift, root_at + fall * long * .5 + out * random.uniform(1, 2.5) * lift, root_at + fall * long + out * random.uniform(-.5, 1.5) * lift]
         strands.grid([[p - side * wide / 2 * (.8 + .2 * i), p + side * wide / 2 * (.8 + .2 * i)] for i, p in enumerate(line)], lambda r, c: (pick + (.01 + c * .98) / 4, 1 - r))
         added = len(strands.points) - start
         weights += [base.weights[f].mean(0)] * added
@@ -572,10 +573,20 @@ def build(name, parts):
     return thing
 
 
-# In your own view most of the strands would only hide the gun, so keep some on the forearms. A card is two faces.
-forearms = group("lowerarm")
-kept = {v for i, face in enumerate(strands.faces) if i // 2 % 5 < 2 and strands.weights[face][:, forearms].sum(1).min() > .8 for v in face}
-sleeve_strands = strands.keep(lambda face: all(v in kept for v in face))
+# In your own view the big bunches look like planks and hide the gun, so the sleeves get small tufts that lie back towards the elbow
+def up_the_sleeve(m):
+    side = "_l" if m[0] > 0 else "_r"
+    return Vector(rest["lowerarm" + side] - rest["hand" + side]).normalized()
+
+
+def on_sleeve(m):
+    side = "_l" if m[0] > 0 else "_r"
+    arm = rest["hand" + side] - rest["lowerarm" + side]
+    return 1 if -.1 < np.dot(m - rest["lowerarm" + side], arm) / np.dot(arm, arm) < .93 else 0
+
+
+sleeve = camouflage.keep(lambda face: camouflage.weights[face][:, group("lowerarm")].sum(1).min() > .5)
+sleeve_strands = bunches(sleeve, 260, on_sleeve, 7, 3, 1.5, up_the_sleeve)
 arm_bones = [c for c in group("upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")]
 only_arms = lambda parts: [p.keep(lambda face, p=p: p.weights[face][:, arm_bones].sum(1).min() > .5) for p in parts if p.slot != "Hair"]
 built = {"Soldier": build("SKM_Soldier", normal_outfit), "SoldierArms": build("SKM_SoldierArms", only_arms([skin, suit, gloves, *bands])),
