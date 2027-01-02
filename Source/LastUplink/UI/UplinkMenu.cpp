@@ -3,6 +3,7 @@
 #include "UplinkMenu.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Interfaces/OnlineExternalUIInterface.h"
@@ -14,10 +15,20 @@
 #include "OnlineSubsystem.h"
 #include "SUplinkMenu.h"
 #include "Scalability.h"
+#include "UObject/ConstructorHelpers.h"
 #include "UplinkSettings.h"
 
 static const TCHAR* const IpDriver = TEXT("/Script/OnlineSubsystemUtils.IpNetDriver");
 static const TCHAR* const SteamDriver = TEXT("/Script/SteamSockets.SteamSocketsNetDriver");
+
+UUplinkGameInstance::UUplinkGameInstance()
+{
+	for (const TCHAR* Name : Maps)
+	{
+		const ConstructorHelpers::FObjectFinder<UTexture2D> Picture(*FString::Printf(TEXT("/Game/Uplink/UI/T_Menu%s.T_Menu%s"), Name, Name));
+		MapPictures.Add(Picture.Object);
+	}
+}
 
 void UUplinkGameInstance::Init()
 {

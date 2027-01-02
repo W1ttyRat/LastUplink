@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Styling/SlateBrush.h"
 #include "Widgets/SCompoundWidget.h"
 
 class APlayerController;
@@ -39,9 +40,12 @@ private:
 	TSharedPtr<SWidgetSwitcher> Pages;
 	/** The widget that gets focus when a page opens, in page order */
 	TArray<TSharedPtr<SWidget>> PageFocus;
+	/** In the order of UUplinkGameInstance::Maps */
+	TArray<FSlateBrush> MapPictures;
 	bool bLeaving = false;
 
 	TSharedRef<SWidget> MakeButton(const TCHAR* Label, FOnClicked OnClicked) const;
+	TSharedRef<SWidget> MakePanel(const TSharedRef<SWidget>& Content) const;
 	TSharedRef<SWidget> MakeMainPage(bool bInMatch);
 	TSharedRef<SWidget> MakePlayPage();
 	TSharedRef<SWidget> MakeControlsPage() const;

@@ -1,6 +1,7 @@
 // The menu, written in Slate so it needs no widget assets.
 
 #include "SUplinkMenu.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -9,6 +10,8 @@
 #include "SUplinkSettings.h"
 #include "UplinkMenu.h"
 #include "UplinkStyle.h"
+#include "Widgets/Colors/SComplexGradient.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -17,6 +20,7 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 
 // The order the pages are added in
@@ -27,12 +31,44 @@ void SUplinkMenu::Construct(const FArguments& Args)
 	Owner = Args._Owner;
 	OnResume = Args._OnResume;
 
+	if (GetInstance())
+	{
+		for (UTexture2D* Picture : GetInstance()->MapPictures)
+		{
+			FSlateBrush& Brush = MapPictures.AddDefaulted_GetRef();
+			Brush.SetResourceObject(Picture);
+			Brush.ImageSize = FVector2f(2048.f, 1024.f);
+		}
+	}
+
+	const FLinearColor Shade(0.004f, 0.006f, 0.008f);
 	ChildSlot
 	[
-		SNew(SBorder)
-		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.01f, 0.012f, 0.015f, Args._InMatch ? 0.88f : 1.f))
-		.Padding(FMargin(120.f, 70.f, 120.f, 50.f))
+		SNew(SOverlay)
+		// The chosen map, or the match itself
+		+ SOverlay::Slot()
+		[
+			SNew(SScaleBox).Stretch(EStretch::ScaleToFill).Visibility(Args._InMatch ? EVisibility::Collapsed : EVisibility::HitTestInvisible)
+			[
+				SNew(SImage).Image_Lambda([this]() { return GetInstance() && MapPictures.IsValidIndex(GetInstance()->Map) ? &MapPictures[GetInstance()->Map] : nullptr; })
+			]
+		]
+		// Darker behind the buttons
+		+ SOverlay::Slot()
+		[
+			SNew(SComplexGradient).GradientColors(TArray<FLinearColor>{ Shade.CopyWithNewOpacity(0.95f), Shade.CopyWithNewOpacity(0.7f), Shade.CopyWithNewOpacity(Args._InMatch ? 0.5f : 0.1f) })
+		]
+		// The other pages have more to read
+		+ SOverlay::Slot()
+		[
+			SNew(SImage).Image(FCoreStyle::Get().GetBrush("WhiteBrush")).Visibility(EVisibility::HitTestInvisible)
+			.ColorAndOpacity_Lambda([this, Shade]()
+			{
+				const int32 Page = Pages->GetActiveWidgetIndex();
+				return FSlateColor(Shade.CopyWithNewOpacity(Page == MainPage || Page == PlayPage ? 0.f : 0.8f));
+			})
+		]
+		+ SOverlay::Slot().Padding(120.f, 70.f, 120.f, 50.f)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().FillHeight(1.f).HAlign(HAlign_Left).VAlign(VAlign_Center)
@@ -52,7 +88,7 @@ void SUplinkMenu::Construct(const FArguments& Args)
 	];
 
 	Pages->AddSlot()[MakeMainPage(Args._InMatch)];
-	AddPage(TEXT("Loadout"), 1640.f,
+	AddPage(TEXT("Loadout"), 1680.f,
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SUplinkLoadout).Owner(Args._Owner)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f)
@@ -60,11 +96,11 @@ void SUplinkMenu::Construct(const FArguments& Args)
 			SNew(STextBlock).Text(FText::FromString(TEXT("Click a part of the gun to change it, drag to turn the gun. Saved automatically. During a round, changes apply from your next spawn.")))
 			.Font(UplinkStyle::Regular(13)).ColorAndOpacity(UplinkStyle::Dim)
 		]);
-	AddPage(TEXT("Settings"), 1100.f, SNew(SUplinkSettings).Owner(Args._Owner));
-	AddPage(TEXT("Controls"), 560.f, MakeControlsPage());
+	AddPage(TEXT("Settings"), 1160.f, MakePanel(SNew(SUplinkSettings).Owner(Args._Owner)));
+	AddPage(TEXT("Controls"), 620.f, MakePanel(MakeControlsPage()));
 	if (!Args._InMatch)
 	{
-		AddPage(TEXT("Play"), 560.f, MakePlayPage());
+		AddPage(TEXT("Play"), 780.f, MakePanel(MakePlayPage()));
 	}
 
 	if (GetInstance())
@@ -79,9 +115,13 @@ TSharedRef<SWidget> SUplinkMenu::MakeMainPage(bool bInMatch)
 	const auto Add = [&Items](const TSharedRef<SWidget>& Widget) { Items->AddSlot().AutoHeight().Padding(0.f, 4.f)[Widget]; };
 	const auto AddPageButton = [this, &Add](const TCHAR* Label, int32 Page) { Add(MakeButton(Label, FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, Page))); };
 
-	Items->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 28.f)
+	Items->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f)
 	[
-		SNew(STextBlock).Text(FText::FromString(TEXT("LAST UPLINK"))).Font(UplinkStyle::Bold(48)).ColorAndOpacity(UplinkStyle::Text)
+		SNew(STextBlock).Text(FText::FromString(TEXT("LAST UPLINK"))).Font(UplinkStyle::Bold(60)).ColorAndOpacity(UplinkStyle::Text)
+	];
+	Items->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.f, 0.f, 0.f, 32.f)
+	[
+		SNew(SBox).WidthOverride(96.f).HeightOverride(4.f)[SNew(SImage).Image(FCoreStyle::Get().GetBrush("WhiteBrush")).ColorAndOpacity(UplinkStyle::Good)]
 	];
 
 	const TSharedRef<SWidget> First = bInMatch
@@ -108,7 +148,7 @@ TSharedRef<SWidget> SUplinkMenu::MakeMainPage(bool bInMatch)
 			return FReply::Handled();
 		})));
 	}
-	return SNew(SBox).WidthOverride(400.f).HAlign(HAlign_Fill).VAlign(VAlign_Center)[Items];
+	return SNew(SBox).WidthOverride(560.f).HAlign(HAlign_Fill).VAlign(VAlign_Center)[Items];
 }
 
 TSharedRef<SWidget> SUplinkMenu::MakePlayPage()
@@ -146,7 +186,18 @@ TSharedRef<SWidget> SUplinkMenu::MakePlayPage()
 				}
 			})
 			[
-				SNew(STextBlock).Text(FText::FromString(UUplinkGameInstance::Maps[Index])).Font(UplinkStyle::Bold(18))
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
+				[
+					SNew(SBox).HeightOverride(110.f)
+					[
+						SNew(SScaleBox).Stretch(EStretch::ScaleToFill)[SNew(SImage).Image(MapPictures.IsValidIndex(Index) ? &MapPictures[Index] : nullptr)]
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Text(FText::FromString(UUplinkGameInstance::Maps[Index])).Font(UplinkStyle::Bold(18))
+				]
 			]
 		];
 	}
@@ -208,16 +259,19 @@ TSharedRef<SWidget> SUplinkMenu::MakeControlsPage() const
 		{ TEXT("Gamble dealt gun"), TEXT("G") },
 		{ TEXT("Menu"), TEXT("Esc or M") } })
 	{
-		Rows->AddSlot().AutoHeight().Padding(0.f, 6.f)
+		Rows->AddSlot().AutoHeight().Padding(0.f, 4.f)
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
 				SNew(STextBlock).Text(FText::FromString(Action)).Font(UplinkStyle::Regular(16)).ColorAndOpacity(UplinkStyle::Dim)
 			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[
-				SNew(STextBlock).Text(FText::FromString(Key)).Font(UplinkStyle::Bold(16)).ColorAndOpacity(UplinkStyle::Text)
+				SNew(SBorder).BorderImage(&UplinkStyle::Button().Normal).Padding(FMargin(12.f, 4.f))
+				[
+					SNew(STextBlock).Text(FText::FromString(Key)).Font(UplinkStyle::Bold(14)).ColorAndOpacity(UplinkStyle::Text)
+				]
 			]
 		];
 	}
@@ -252,10 +306,31 @@ void SUplinkMenu::AddPage(const TCHAR* Title, float Width, const TSharedRef<SWid
 
 TSharedRef<SWidget> SUplinkMenu::MakeButton(const TCHAR* Label, FOnClicked OnClicked) const
 {
-	return SNew(SButton).ButtonStyle(&UplinkStyle::Button()).HAlign(HAlign_Left).ContentPadding(FMargin(18.f, 11.f)).OnClicked(OnClicked)
+	const TSharedRef<SButton> Button = SNew(SButton).ButtonStyle(&UplinkStyle::Button()).HAlign(HAlign_Fill).ContentPadding(0.f).OnClicked(OnClicked);
+	Button->SetContent(
+		SNew(SHorizontalBox)
+		// Marks the button under the mouse or with keyboard focus
+		+ SHorizontalBox::Slot().AutoWidth()
+		[
+			SNew(SBox).WidthOverride(4.f)
+			[
+				SNew(SImage).Image(FCoreStyle::Get().GetBrush("WhiteBrush")).ColorAndOpacity_Lambda([Weak = Button.ToWeakPtr()]()
+				{
+					const TSharedPtr<SButton> Pinned = Weak.Pin();
+					return FSlateColor(Pinned && (Pinned->IsHovered() || Pinned->HasKeyboardFocus()) ? UplinkStyle::Good : FLinearColor::Transparent);
+				})
+			]
+		]
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(16.f, 11.f)
 		[
 			SNew(STextBlock).Text(FText::FromString(Label)).Font(UplinkStyle::Bold(18))
-		];
+		]);
+	return Button;
+}
+
+TSharedRef<SWidget> SUplinkMenu::MakePanel(const TSharedRef<SWidget>& Content) const
+{
+	return SNew(SBorder).BorderImage(UplinkStyle::PanelBrush()).Padding(FMargin(24.f, 16.f, 24.f, 20.f))[Content];
 }
 
 FReply SUplinkMenu::OnFocusReceived(const FGeometry& Geometry, const FFocusEvent& Event)

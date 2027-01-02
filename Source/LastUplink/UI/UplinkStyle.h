@@ -8,6 +8,7 @@
 class STextBlock;
 struct FButtonStyle;
 struct FCheckBoxStyle;
+struct FSlateBrush;
 
 namespace UplinkStyle
 {
@@ -25,6 +26,8 @@ namespace UplinkStyle
 	const FButtonStyle& Button();
 	/** For picking one of several options */
 	const FCheckBoxStyle& Option();
+	/** Behind a group of controls */
+	const FSlateBrush* PanelBrush();
 
 	/** A heading above a group of controls */
 	TSharedRef<STextBlock> MakeHeading(const FString& Label);

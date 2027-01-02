@@ -15,6 +15,8 @@ class LASTUPLINK_API UUplinkGameInstance : public UGameInstance
 	GENERATED_BODY()
 
 public:
+	UUplinkGameInstance();
+
 	/** Shown once by the main menu */
 	FText LastError;
 
@@ -23,6 +25,8 @@ public:
 
 	/** Map names as shown in the menu. The level is Lvl_ and the name */
 	static constexpr const TCHAR* Maps[] = { TEXT("Forest"), TEXT("Yard"), TEXT("Arena") };
+	/** A picture of each of them */
+	UPROPERTY() TArray<TObjectPtr<UTexture2D>> MapPictures;
 	/** The map to host or practise on */
 	int32 Map = 0;
 	/** Ghillie hunts have their own map, which is not in the menu's list */
