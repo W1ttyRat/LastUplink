@@ -27,6 +27,8 @@ public:
 	static bool IsValidAddress(const FString& Address);
 
 	virtual bool SupportsKeyboardFocus() const override { return true; }
+	/** Passes focus on to the page, so the arrow keys work */
+	virtual FReply OnFocusReceived(const FGeometry& Geometry, const FFocusEvent& Event) override;
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 
 private:
@@ -35,8 +37,16 @@ private:
 	TSharedPtr<SEditableTextBox> AddressBox;
 	TSharedPtr<STextBlock> MessageText;
 	TSharedPtr<SWidgetSwitcher> Pages;
+	/** The widget that gets focus when a page opens, in page order */
+	TArray<TSharedPtr<SWidget>> PageFocus;
+	bool bLeaving = false;
 
 	TSharedRef<SWidget> MakeButton(const TCHAR* Label, FOnClicked OnClicked) const;
+	TSharedRef<SWidget> MakeMainPage(bool bInMatch);
+	TSharedRef<SWidget> MakePlayPage();
+	TSharedRef<SWidget> MakeControlsPage() const;
+	/** Adds a page with a title and a Back button */
+	void AddPage(const TCHAR* Title, float Width, const TSharedRef<SWidget>& Content);
 	UUplinkGameInstance* GetInstance() const;
 	FReply OpenArena(FString Options);
 	FReply HostOnSteam(int32 TeamSize);

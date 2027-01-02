@@ -213,7 +213,7 @@ void AUplinkMenuController::BeginPlay()
 	}
 	Viewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
 	SetShowMouseCursor(true);
-	SetInputMode(FInputModeUIOnly());
+	SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Menu));
 	UUplinkSettings::Get().ApplyVolume(GetWorld());
 }
 

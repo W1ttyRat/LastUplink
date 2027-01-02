@@ -20,6 +20,8 @@ private:
 
 	/** Draws text centred on X, with Y as its top, both in 1080p pixels from the screen centre line and top. Align 1 ends the text at X instead. */
 	void Centred(const FString& Text, float X, float Y, float Size, const FLinearColor& Colour, float Align = 0.5f);
+	/** A bar filled from the left. X and Y are its top left corner in 1080p pixels from the screen's top left. */
+	void Bar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Colour);
 	void DrawMatch(const class AUplinkGameState& GS, int32 MyTeam);
 	void DrawPlayer(const class AUplinkCharacter& Character);
 	void DrawTeammates(int32 MyTeam);

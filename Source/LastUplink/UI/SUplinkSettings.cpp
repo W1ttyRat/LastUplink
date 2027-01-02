@@ -5,8 +5,8 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Scalability.h"
-#include "Styling/CoreStyle.h"
 #include "UplinkSettings.h"
+#include "UplinkStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBox.h"
@@ -55,13 +55,13 @@ void SUplinkSettings::Construct(const FArguments& Args)
 	// Borderless always fills the desktop
 	SizeRow->SetEnabled(TAttribute<bool>::CreateSPLambda(this, [this]() { return Mode != EWindowMode::WindowedFullscreen; }));
 	Add(Left, SizeRow);
-	Add(Left, SNew(SButton).HAlign(HAlign_Center).ContentPadding(FMargin(0.f, 6.f)).OnClicked(this, &SUplinkSettings::ApplyDisplay)
+	Add(Left, SNew(SButton).ButtonStyle(&UplinkStyle::Button()).HAlign(HAlign_Center).ContentPadding(FMargin(0.f, 6.f)).OnClicked(this, &SUplinkSettings::ApplyDisplay)
 		.IsEnabled_Lambda([this]()
 		{
 			return Mode != Video().GetFullscreenMode() || (Mode != EWindowMode::WindowedFullscreen && Resolution != Video().GetScreenResolution());
 		})
 		[
-			SNew(STextBlock).Text(FText::FromString(TEXT("Apply display mode and resolution"))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+			SNew(STextBlock).Text(FText::FromString(TEXT("Apply display mode and resolution"))).Font(UplinkStyle::Bold(14))
 		]);
 	Add(Left, MakeChoice(TEXT("VSync"), OffOn, []() { return int32(Video().IsVSyncEnabled()); },
 		[](int32 Index) { Video().SetVSyncEnabled(Index == 1); ApplyVideo(); }));
@@ -142,8 +142,8 @@ void SUplinkSettings::Construct(const FArguments& Args)
 	ChildSlot
 	[
 		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(12.f, 0.f)[Left]
-		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(12.f, 0.f)[Right]
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 24.f, 0.f)[Left]
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f, 0.f, 24.f, 0.f)[Right]
 	];
 }
 
@@ -158,7 +158,7 @@ int32 SUplinkSettings::Step(int32 Current, int32 Direction, int32 Num)
 
 TSharedRef<SWidget> SUplinkSettings::MakeTitle(const TCHAR* Label) const
 {
-	return SNew(STextBlock).Text(FText::FromString(Label)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 20));
+	return SNew(SBox).Padding(FMargin(0.f, 8.f, 0.f, 0.f))[UplinkStyle::MakeHeading(Label)];
 }
 
 TSharedRef<SWidget> SUplinkSettings::MakeRow(const TCHAR* Label, const TSharedRef<SWidget>& Control) const
@@ -166,7 +166,7 @@ TSharedRef<SWidget> SUplinkSettings::MakeRow(const TCHAR* Label, const TSharedRe
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
-			SNew(STextBlock).Text(FText::FromString(Label)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+			SNew(STextBlock).Text(FText::FromString(Label)).Font(UplinkStyle::Regular(14))
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
@@ -178,10 +178,10 @@ TSharedRef<SWidget> SUplinkSettings::MakeChoice(const TCHAR* Label, const TArray
 {
 	const auto MakeArrow = [Get, Set, Num = Names.Num()](const TCHAR* Arrow, int32 Direction)
 	{
-		return SNew(SButton).HAlign(HAlign_Center).VAlign(VAlign_Center).ContentPadding(FMargin(12.f, 0.f))
+		return SNew(SButton).ButtonStyle(&UplinkStyle::Button()).HAlign(HAlign_Center).VAlign(VAlign_Center).ContentPadding(FMargin(12.f, 0.f))
 			.OnClicked_Lambda([Get, Set, Num, Direction]() { Set(Step(Get(), Direction, Num)); return FReply::Handled(); })
 			[
-				SNew(STextBlock).Text(FText::FromString(Arrow)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+				SNew(STextBlock).Text(FText::FromString(Arrow)).Font(UplinkStyle::Bold(14))
 			];
 	};
 	return MakeRow(Label,
@@ -189,7 +189,7 @@ TSharedRef<SWidget> SUplinkSettings::MakeChoice(const TCHAR* Label, const TArray
 		+ SHorizontalBox::Slot().AutoWidth()[MakeArrow(TEXT("<"), -1)]
 		+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
-			SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).Text_Lambda([Names, Get, Other]()
+			SNew(STextBlock).Font(UplinkStyle::Bold(14)).Text_Lambda([Names, Get, Other]()
 			{
 				const int32 Index = Get();
 				return FText::FromString(Names.IsValidIndex(Index) ? Names[Index] : Other);
@@ -219,7 +219,7 @@ TSharedRef<SWidget> SUplinkSettings::MakeSlider(const TCHAR* Label, float& Value
 		[
 			SNew(SBox).WidthOverride(56.f).HAlign(HAlign_Right)
 			[
-				SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).Text_Lambda([&Value, Format]() { return FText::FromString(Format(Value)); })
+				SNew(STextBlock).Font(UplinkStyle::Bold(14)).Text_Lambda([&Value, Format]() { return FText::FromString(Format(Value)); })
 			]
 		]);
 }

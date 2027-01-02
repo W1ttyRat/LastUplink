@@ -78,7 +78,7 @@ void AUplinkPlayerController::ToggleMenu()
 	Menu = SNew(SUplinkMenu).Owner(this).InMatch(true).OnResume(FSimpleDelegate::CreateUObject(this, &AUplinkPlayerController::ToggleMenu));
 	Viewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
 	SetShowMouseCursor(true);
-	SetInputMode(FInputModeUIOnly());
+	SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Menu));
 	FlushPressedKeys();
 }
 
