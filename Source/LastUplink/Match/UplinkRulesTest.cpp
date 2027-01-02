@@ -76,7 +76,8 @@ bool FUplinkDamageTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkTimeToKillTest, "LastUplink.Weapons.TimeToKill", UplinkTestFlags)
 bool FUplinkTimeToKillTest::RunTest(const FString&)
 {
-	for (const TCHAR* Path : { TEXT("/Game/Uplink/Weapons/DA_Pistol.DA_Pistol"), TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle") })
+	for (const TCHAR* Path : { TEXT("/Game/Uplink/Weapons/DA_Pistol.DA_Pistol"), TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle"),
+		TEXT("/Game/Uplink/Weapons/DA_Smg.DA_Smg"), TEXT("/Game/Uplink/Weapons/DA_Marksman.DA_Marksman") })
 	{
 		const UUplinkWeaponData* Weapon = LoadObject<UUplinkWeaponData>(nullptr, Path);
 		if (!TestNotNull(Path, Weapon))
@@ -98,7 +99,7 @@ bool FUplinkTimeToKillTest::RunTest(const FString&)
 			TestTrue("Body kill takes 0.25 to 0.9 s", Seconds >= 0.25f && Seconds <= 0.9f);
 			TestTrue("One magazine is enough", Body <= SmallestMagazine);
 		}
-		TestTrue("Unarmoured headshot kills", ShotDamage(Stats, 0.f, true) >= MaxHealth);
+		TestTrue("Unarmoured headshot kills, except with the submachine gun", ShotDamage(Stats, 0.f, true) >= MaxHealth || Weapon->GetName() == TEXT("DA_Smg"));
 	}
 	return true;
 }
@@ -107,7 +108,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkPartsTest, "LastUplink.Weapons.Parts", U
 bool FUplinkPartsTest::RunTest(const FString&)
 {
 	for (const TCHAR* Path : { TEXT("/Game/Uplink/Weapons/DA_Pistol.DA_Pistol"), TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle"),
-		TEXT("/Game/Uplink/Weapons/DA_Shotgun.DA_Shotgun"), TEXT("/Game/Uplink/Weapons/DA_Sniper.DA_Sniper") })
+		TEXT("/Game/Uplink/Weapons/DA_Shotgun.DA_Shotgun"), TEXT("/Game/Uplink/Weapons/DA_Sniper.DA_Sniper"),
+		TEXT("/Game/Uplink/Weapons/DA_Smg.DA_Smg"), TEXT("/Game/Uplink/Weapons/DA_Marksman.DA_Marksman") })
 	{
 		const UUplinkWeaponData* Weapon = LoadObject<UUplinkWeaponData>(nullptr, Path);
 		if (!TestNotNull(Path, Weapon) || !TestNotNull("Gun mesh", Weapon->Mesh.Get()))
@@ -223,6 +225,36 @@ bool FUplinkSniperTest::RunTest(const FString&)
 	TestTrue("Exact when still and scoped", SpreadDegrees(Stats, 0.f, 0.f, 1.f, 1.f) < 0.05f);
 	TestTrue("Poor from the hip", SpreadDegrees(Stats, 0.f, 0.f, 0.f, 0.f) >= 3.f);
 	TestTrue("The bolt moves", Weapon->Parts.ContainsByPredicate([](const FUplinkWeaponPart& Part) { return !Part.CycleOffset.IsZero() && !Part.CycleTurn.IsZero(); }));
+	return true;
+}
+
+// Each new gun must have a distance where it beats the rifle and one where it does not
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkRangeRolesTest, "LastUplink.Weapons.RangeRoles", UplinkTestFlags)
+bool FUplinkRangeRolesTest::RunTest(const FString&)
+{
+	const UUplinkWeaponData* Rifle = LoadObject<UUplinkWeaponData>(nullptr, TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle"));
+	const UUplinkWeaponData* Smg = LoadObject<UUplinkWeaponData>(nullptr, TEXT("/Game/Uplink/Weapons/DA_Smg.DA_Smg"));
+	const UUplinkWeaponData* Marksman = LoadObject<UUplinkWeaponData>(nullptr, TEXT("/Game/Uplink/Weapons/DA_Marksman.DA_Marksman"));
+	if (!TestNotNull("Rifle", Rifle) || !TestNotNull("Submachine gun", Smg) || !TestNotNull("Marksman rifle", Marksman))
+	{
+		return false;
+	}
+	const auto Seconds = [](const UUplinkWeaponData* Weapon, float Distance)
+	{
+		const FUplinkWeaponStats Stats = Weapon->GetStats({});
+		return (FMath::CeilToInt(MaxHealth / ShotDamage(Stats, Distance, false)) - 1) / Stats.FireRate;
+	};
+	for (const float Distance : { 300.f, 3000.f, 8000.f })
+	{
+		AddInfo(FString::Printf(TEXT("Body kill at %.0f m: rifle %.2f s, submachine gun %.2f s, marksman rifle %.2f s"), Distance / 100.f, Seconds(Rifle, Distance), Seconds(Smg, Distance), Seconds(Marksman, Distance)));
+	}
+	TestTrue("The submachine gun is automatic and the marksman rifle is not", Smg->Stats.bAutomatic && !Marksman->Stats.bAutomatic);
+	TestTrue("The submachine gun wins up close", Seconds(Smg, 300.f) < Seconds(Rifle, 300.f));
+	TestTrue("And loses at 30 m", Seconds(Smg, 3000.f) > Seconds(Rifle, 3000.f));
+	TestTrue("The marksman rifle loses up close", Seconds(Marksman, 300.f) > Seconds(Rifle, 300.f));
+	TestTrue("And needs fewer hits far away", ShotDamage(Marksman->Stats, 8000.f, false) > ShotDamage(Rifle->Stats, 8000.f, false));
+	TestTrue("One headshot kills at any range without armour", ShotDamage(Marksman->Stats, 20000.f, true) >= MaxHealth);
+	TestTrue("Its scope magnifies less than the sniper's", Marksman->GetStats({}).AimFOV > 16.f && Marksman->GetStats({}).AimFOV < 40.f);
 	return true;
 }
 

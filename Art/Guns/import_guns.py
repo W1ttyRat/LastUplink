@@ -23,19 +23,26 @@ GUNS = {
                   bloom_per_shot=0.35, bloom_max=2.8, bloom_recovery=7, recoil_pitch=0.6, recoil_yaw=0.3),
     "Pistol": dict(hide_left_arm=False, reload_hand=(0, -3, -9), left_hand=None, idle_anim="Pistol/MF_Pistol_Idle_ADS", sight_offset=(0, -4.25, 11.72), eye_relief=32, hip_offset=(42, 12, -18),
                    bloom_per_shot=0.7, bloom_max=2.5, bloom_recovery=6, recoil_pitch=1.1, recoil_yaw=0.3),
-    # These two are made here from nothing, so they list every stat. They borrow the rifle's animations
+    # The rest are made here from nothing, so they list every stat. They borrow the rifle's animations
     "Shotgun": dict(display_name="Shotgun", hide_left_arm=True, reload_hand=(0, -20, -5), loads_shells=True, left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, 2.15, 13.3), eye_relief=24, hip_offset=(22, 11, -18),
                     damage=13, head_multiplier=1.25, pellets=9, pellet_spread=3.2, fire_rate=1.1, magazine_size=6, reload_seconds=2.8, falloff_start=600, falloff_end=2000, min_damage_scale=0.25,
                     hip_spread=1.0, aim_spread=0.3, move_spread=1.0, bloom_per_shot=0.5, bloom_max=0.5, bloom_recovery=4, recoil_pitch=3.2, recoil_yaw=0.6, aim_seconds=0.2),
     "Sniper": dict(display_name="Sniper rifle", hide_left_arm=True, reload_hand=(0, -21, -7), left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, -8.5, 14.8), eye_relief=10, hip_offset=(22, 11, -18),
                    damage=90, head_multiplier=2.5, fire_rate=0.8, magazine_size=5, reload_seconds=2.6, falloff_start=5000, falloff_end=10000, min_damage_scale=0.85,
                    hip_spread=5, aim_spread=0, move_spread=5, bloom_per_shot=1, bloom_max=1, bloom_recovery=5, recoil_pitch=3.0, recoil_yaw=0.4, aim_seconds=0.35),
+    "Smg": dict(display_name="Submachine gun", hide_left_arm=True, reload_hand=(0, -20, -14), left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, -0.4, 13.3), eye_relief=24, hip_offset=(22, 11, -18),
+                damage=21, head_multiplier=2.5, fire_rate=15, automatic=True, magazine_size=30, reload_seconds=1.9, falloff_start=900, falloff_end=2500, min_damage_scale=0.5,
+                hip_spread=1.1, aim_spread=0.35, move_spread=0.8, bloom_per_shot=0.25, bloom_max=2.4, bloom_recovery=8, recoil_pitch=0.4, recoil_yaw=0.35, aim_seconds=0.14),
+    "Marksman": dict(display_name="Marksman rifle", hide_left_arm=True, reload_hand=(0, -21, -10), left_hand=((8.4, 33.3, -2.5), (0, 33, 6.0)), idle_anim="Rifle/MF_Rifle_Idle_ADS", sight_offset=(0, -6, 14.9), eye_relief=10, hip_offset=(22, 11, -18),
+                     damage=45, head_multiplier=2.5, fire_rate=3.5, magazine_size=15, reload_seconds=2.3, falloff_start=4000, falloff_end=8000, min_damage_scale=0.9,
+                     hip_spread=3.5, aim_spread=0.03, move_spread=4, bloom_per_shot=0.6, bloom_max=1.8, bloom_recovery=4, recoil_pitch=1.5, recoil_yaw=0.35, aim_seconds=0.27),
 }
 # What the parts a gun comes with need besides a mesh. cycle: how a pump or bolt moves between shots
 STANDARD = {
     "Shotgun": {"Handguard": dict(cycle_offset=(0, -7.5, 0))},
     "Sniper": {"Bolt": dict(cycle_offset=(0, -7, 0), cycle_turn=-60),
                "Optic": dict(optic=True, sight_offset=(0, -13.5, 3.2), eye_relief=10, scope_fov=16)},
+    "Marksman": {"Optic": dict(optic=True, sight_offset=(0, -11, 3.0), eye_relief=10, scope_fov=24)},
 }
 # Parts a player can choose, by mesh name. The numbers multiply the gun's stats, and every part needs an upside and a downside.
 # sight: the centre of an optic's window measured from its mount
@@ -80,7 +87,22 @@ EXTRAS = {
         "Underbarrel_Bipod": dict(display_name="Folded bipod", recoil_scale=0.75, hip_spread_scale=1.25),
     },
 }
-STATS = ("damage", "head_multiplier", "pellets", "pellet_spread", "fire_rate", "magazine_size", "reload_seconds", "falloff_start", "falloff_end", "min_damage_scale",
+# And the third
+EXTRAS2 = {
+    "Smg": {
+        "Optic_RedDot": dict(display_name="Red dot", optic=True, sight_offset=(0, 3.05, 3.6), eye_relief=18, aim_time_scale=1.1),
+        "Muzzle_Suppressor": dict(display_name="Suppressor", suppressor=True, range_scale=0.75, aim_time_scale=1.1),
+        "Magazine_Extended": dict(display_name="Extended", magazine_scale=4 / 3, reload_time_scale=1.25),
+        "Stock_Short": dict(display_name="No stock", aim_time_scale=0.75, recoil_scale=1.35),
+    },
+    "Marksman": {
+        "Optic_RedDot": dict(display_name="Red dot", optic=True, sight_offset=(0, 3.05, 2.6), eye_relief=18, aim_time_scale=0.75, range_scale=0.8),
+        "Muzzle_Suppressor": dict(display_name="Suppressor", suppressor=True, range_scale=0.6, aim_time_scale=1.1),
+        "Muzzle_Brake": dict(display_name="Muzzle brake", recoil_scale=0.65, aim_time_scale=1.1),
+        "Magazine_Extended": dict(display_name="Extended", magazine_scale=4 / 3, reload_time_scale=1.25),
+    },
+}
+STATS = ("damage", "head_multiplier", "pellets", "pellet_spread", "fire_rate", "automatic", "magazine_size", "reload_seconds", "falloff_start", "falloff_end", "min_damage_scale",
          "hip_spread", "aim_spread", "move_spread", "bloom_per_shot", "bloom_max", "bloom_recovery", "recoil_pitch", "recoil_yaw", "aim_seconds")
 
 assets = unreal.EditorAssetLibrary
@@ -106,7 +128,7 @@ def import_texture(gun, kind):
     return texture
 
 
-ONLY = sys.argv[1:] or [*GUNS, "Parts", "Extras"]
+ONLY = sys.argv[1:] or [*GUNS, "Parts", "Extras", "Extras2"]
 textures = {name: {kind: import_texture(name, kind) for kind in TEXTURES} for name in ONLY}
 
 
@@ -231,7 +253,7 @@ for gun in [name for name in ONLY if name in GUNS]:
         sight_offset=unreal.Vector(*values["sight_offset"]), eye_relief=values["eye_relief"], hip_offset=unreal.Vector(*values["hip_offset"])))
     assets.save_loaded_asset(data)
 
-sets = {"Parts": OPTIONS, "Extras": EXTRAS}
+sets = {"Parts": OPTIONS, "Extras": EXTRAS, "Extras2": EXTRAS2}
 if any(name in ONLY for name in sets):
     materials = {name: make_instance(name) for name in sets if name in ONLY}
     for gun in GUNS:
@@ -248,5 +270,5 @@ if any(name in ONLY for name in sets):
 
 # The guns that can be dealt from gear level 1
 blueprint = unreal.load_asset("/Game/Uplink/Blueprints/BP_UplinkGameMode")
-unreal.get_default_object(blueprint.generated_class()).set_editor_property("main_guns", [unreal.load_asset(f"{DEST}/DA_{gun}") for gun in ("Shotgun", "Sniper", "Rifle")])
+unreal.get_default_object(blueprint.generated_class()).set_editor_property("main_guns", [unreal.load_asset(f"{DEST}/DA_{gun}") for gun in ("Smg", "Shotgun", "Marksman", "Sniper", "Rifle")])
 assets.save_loaded_asset(blueprint, False)

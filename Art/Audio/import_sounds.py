@@ -38,7 +38,7 @@ def set_defaults(name, values):
 set_defaults("BP_UplinkCharacter", dict(step_sounds=[sounds[f"S_Step_{n}"] for n in (1, 2, 3)], step_attenuation=falloff,
                                       magazine_out_sound=sounds["S_MagazineOut"], magazine_in_sound=sounds["S_MagazineIn"], shell_sound=sounds["S_Shell"], rack_sound=sounds["S_Rack"]))
 set_defaults("BP_UplinkPlayerController", dict(hit_sound=sounds["S_Hit"], headshot_sound=sounds["S_Headshot"], kill_sound=sounds["S_Kill"], hurt_sound=sounds["S_Hurt"]))
-for gun in ("Rifle", "Pistol", "Shotgun", "Sniper"):
+for gun in ("Rifle", "Pistol", "Shotgun", "Sniper", "Smg", "Marksman"):
     data = unreal.load_asset(f"/Game/Uplink/Weapons/DA_{gun}")
     data.set_editor_property("fire_sound", sounds[f"S_{gun}"])
     assets.save_loaded_asset(data)

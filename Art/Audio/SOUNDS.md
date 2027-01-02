@@ -5,7 +5,7 @@ Extract each download into one folder and pass that folder to the script. The pi
 
 | Sounds | Source |
 |---|---|
-| Rifle (AR-15), Pistol (Walther PPQ), Shotgun (Benelli Nova), Sniper (Mosin Nagant) | [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) |
+| Rifle (AR-15), Pistol (Walther PPQ), Shotgun (Benelli Nova), Sniper (Mosin Nagant), Smg (from Pistol), Marksman (from Rifle and Sniper) | [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) |
 | MagazineOut, MagazineIn, Rack, bolt in Sniper | [Handgun reload sound effect](https://opengameart.org/content/handgun-reload-sound-effect) |
 | Shell, pump in Shotgun | [Shotgun reload sound effects](https://opengameart.org/content/shotgun-reload-sound-effects) |
 | MagazineOut | [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) |

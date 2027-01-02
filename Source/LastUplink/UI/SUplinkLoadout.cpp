@@ -179,7 +179,8 @@ void SUplinkLoadout::Construct(const FArguments& Args)
 	Picture->InitAutoFormat(AUplinkGunPreview::Width, AUplinkGunPreview::Height);
 
 	const TSharedRef<SHorizontalBox> Tabs = SNew(SHorizontalBox);
-	for (const TCHAR* Path : { TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle"), TEXT("/Game/Uplink/Weapons/DA_Shotgun.DA_Shotgun"),
+	for (const TCHAR* Path : { TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle"), TEXT("/Game/Uplink/Weapons/DA_Smg.DA_Smg"),
+		TEXT("/Game/Uplink/Weapons/DA_Shotgun.DA_Shotgun"), TEXT("/Game/Uplink/Weapons/DA_Marksman.DA_Marksman"),
 		TEXT("/Game/Uplink/Weapons/DA_Sniper.DA_Sniper"), TEXT("/Game/Uplink/Weapons/DA_Pistol.DA_Pistol") })
 	{
 		UUplinkWeaponData* Data = LoadObject<UUplinkWeaponData>(nullptr, Path);
@@ -190,7 +191,7 @@ void SUplinkLoadout::Construct(const FArguments& Args)
 		Guns.Emplace(Data);
 		Tabs->AddSlot().AutoWidth().Padding(0.f, 0.f, 6.f, 0.f)
 		[
-			SNew(SBox).WidthOverride(180.f)
+			SNew(SBox).WidthOverride(220.f)
 			[
 				SNew(SCheckBox).Style(&UplinkStyle::Option())
 				.IsChecked_Lambda([this, Data]() { return Gun == Data ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })

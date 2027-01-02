@@ -13,9 +13,9 @@ RATE = 48000
 rng = np.random.default_rng(7)  # same files every time
 
 
-def cut(name, start, seconds, hum=False, speed=1.0):
+def cut(name, start, seconds, hum=False, speed=1.0, folder=sys.argv[1]):
     """Left channel of a part of a recording, at full level, with short fades. hum takes out a tone in the recording, speed below 1 makes it deeper"""
-    found = glob.glob(f"{glob.escape(sys.argv[1])}/**/{name}", recursive=True)
+    found = glob.glob(f"{glob.escape(folder)}/**/{name}", recursive=True)
     assert len(found) == 1, f"{name}: found {len(found)} files"
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", found[0], "-af", "pan=mono|c0=c0", "-ar", str(RATE), "-f", "f32le", "-"], capture_output=True, check=True).stdout
     sound = np.frombuffer(raw, "<f4")[int(start * RATE):int((start + seconds) * RATE)].astype(float)
@@ -91,6 +91,10 @@ beat = 1 / 0.8
 save("S_Sniper", mix((shot(trim(cut("M_21P.wav", 0.98, 2.2)), 55), 0, 1), (cut("reload.wav", 0.07, 0.15, True, 0.8), 0.2 * beat, 0.07),
                      (cut("reload.wav", 1.01, 0.165, True, 0.8), 0.48 * beat - 0.19, 0.12), (cut("reload.wav", 1.175, 0.3, True, 0.8), 0.75 * beat - 0.04, 0.15),
                      (cut("reload.wav", 0.63, 0.25, True, 0.8), 0.87 * beat - 0.04, 0.1)), -3.5)
+
+# These two are made from the finished gunshots: a shorter, higher pistol, and a deeper rifle with the sniper's crack before its bolt is heard
+save("S_Smg", cut("S_Pistol.wav", 0, 0.45, speed=1.15, folder=HERE), -6)
+save("S_Marksman", mix((cut("S_Rifle.wav", 0, 1.1, speed=0.85, folder=HERE), 0, 1), (cut("S_Sniper.wav", 0, 0.24, folder=HERE), 0, 0.6)), -4)
 
 # Reload sounds, played by AUplinkCharacter::UpdateReloadView
 save("S_MagazineOut", mix((trim(cut("reload.wav", 0.07, 0.15, hum=True)), 0, 0.6), (cut("assaultriflereload1_0.wav", 0.13, 0.32), 0.03, 1)), -17)

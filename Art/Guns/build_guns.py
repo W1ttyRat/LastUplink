@@ -1,7 +1,7 @@
 # Builds the guns and their optional parts in Blender, bakes their textures, renders previews and exports files for Unreal.
 # The body is a skeletal mesh with one bone per mount point. Every swappable part is its own static mesh
 # with its origin on that mount point, so any part made for a mount fits without offsets.
-# Run: blender -b --factory-startup -P Art/Guns/build_guns.py -- <rifle|pistol|shotgun|sniper|parts|extras> <preview folder> [texture size, default 4096]
+# Run: blender -b --factory-startup -P Art/Guns/build_guns.py -- <rifle|pistol|shotgun|sniper|smg|marksman|parts|extras|extras2> <preview folder> [texture size, default 4096]
 # Units are cm in Unreal's gun space: +Y is forward, +Z is up, -X is the right side, the origin is in the gripping hand.
 
 import math
@@ -30,6 +30,8 @@ MATERIALS = {
     "Rubber": ((0.014, 0.014, 0.014), 0.90, 0.0, (0.028, 0.028, 0.028), 0.80, 0.20, 0.003),
     "Brass": ((0.60, 0.38, 0.13), 0.26, 1.0, (0.75, 0.52, 0.22), 0.20, 0.2, 0.0003),
     "Olive": ((0.060, 0.066, 0.034), 0.66, 0.0, (0.125, 0.130, 0.080), 0.50, 0.40, 0.003),
+    "Sand": ((0.235, 0.165, 0.090), 0.66, 0.0, (0.330, 0.250, 0.155), 0.50, 0.40, 0.003),
+    "Amber": ((0.125, 0.030, 0.010), 0.36, 0.0, (0.190, 0.062, 0.024), 0.50, 0.30, 0.002),
     "Shell": ((0.300, 0.018, 0.012), 0.42, 0.0, (0.380, 0.050, 0.040), 0.50, 0.25, 0.001),
     "Glass": ((0.010, 0.022, 0.045), 0.06, 0.0, (0.010, 0.022, 0.045), 0.06, 0.0, 0.0),
     "Mark": ((0.60, 0.60, 0.56), 0.60, 0.0, (0.60, 0.60, 0.56), 0.60, 0.0, 0.0),
@@ -236,6 +238,8 @@ MOUNTS = {
     "Pistol": {"Grip": (0, 6.3), "Magazine": (-1.3, 6), "Muzzle": (13.2, 9.9), "Optic": (-2, 11.15), "Underbarrel": (10.2, 6.6)},
     "Shotgun": {"Stock": (-7, 8), "Handguard": (32, 6.7), "Magazine": (17, 6.7), "Muzzle": (58, 9.6), "Optic": (5, 11.7)},
     "Sniper": {"Stock": (-7, 8), "Bolt": (-3.5, 9.4), "Magazine": (11.4, 5), "Muzzle": (72, 9.4), "Optic": (5, 11.6), "Underbarrel": (42, 5.6)},
+    "Smg": {"Stock": (-7, 8), "Grip": (0, 5.2), "Magazine": (11.2, 5), "Handguard": (17, 9.2), "Muzzle": (42, 9.2), "Optic": (5, 11.7)},
+    "Marksman": {"Stock": (-7, 8), "Grip": (0, 5.2), "Magazine": (11.2, 5), "Handguard": (20, 9.2), "Muzzle": (64, 9.2), "Optic": (5, 11.9)},
 }
 
 
@@ -664,6 +668,198 @@ def sniper():
     return {"Trigger": (4.0, 5.2)}, MOUNTS["Sniper"], (0, -8.5, 14.8), 9
 
 
+def smg_magazine(bottom):
+    # Straight stick that leans forward, with a round on top. bottom is the height of its floor plate
+    def at(y, z):
+        return y + (5 - z) * 0.14, z
+    prism([at(9.4, 6.6), at(13.0, 6.6), at(13.0, bottom), at(9.4, bottom)], 2.0, "Amber", bevel=0.25, segments=3)
+    prism([at(9.1, bottom + 0.1), at(13.3, bottom + 0.1), at(13.3, bottom - 0.6), at(9.1, bottom - 0.6)], 2.35, "Polymer", bevel=0.14, segments=3)
+    for s in (-1, 1):
+        for y in (10.0, 11.9):
+            prism([at(y, 2.0), at(y + 0.5, 2.0), at(y + 0.5, bottom + 0.8), at(y, bottom + 0.8)], 0.14, "Amber", x=s * 1.0, bevel=0.05)
+        box(9.5, 12.5, 6.4, 6.95, 0.2, "Steel", x=s * 0.78, bevel=0.05)
+    cartridge(9.5, 6.9, 3.0, 0.47)
+
+
+def smg():
+    # Submachine gun, 72 cm long, 25 cm barrel. Signature: round vented barrel shroud, wire stock and an amber stick magazine.
+    bore = 9.2
+    upper = lathe([(-7, 1.7), (-6.7, 1.9), (17, 1.9)], bore, "Receiver", sides=56, bevel=0.08)
+    cut(upper, box(6.0, 11.0, 8.9, 10.4, 1.4, "Steel", x=-1.9, bevel=0), box(11.0, 16.0, 9.5, 9.9, 1.4, "Steel", x=-1.9, bevel=0))
+    tube(5.5, 15.9, bore, 1.35, "Bare", bone="Bolt", sides=40)
+    pin(14.9, 9.7, 0.45, 2.2, "Steel", bone="Bolt", x=-2.3, bevel=0.1)
+    lower = prism([(-7, 5.2), (8.4, 5.2), (8.8, 2.6), (14.0, 2.6), (14.2, 5.4), (16.4, 6.2), (16.4, 8.4), (-7, 8.4)], 2.9, "Receiver", bevel=0.2, segments=3)
+    cut(lower, *(box(9.6, 13.2, z, z + 0.25, 0.16, "Steel", x=s * 1.45, bevel=0) for z in (3.2, 3.8, 4.4) for s in (-1, 1)),
+        *(box(-6.0, 5.0, 5.65, 5.83, 0.1, "Steel", x=s * 1.45, bevel=0) for s in (-1, 1)))
+    for y, z, r in ((-5.8, 7.4, 0.3), (2.2, 6.6, 0.26), (6.4, 6.6, 0.26), (15.3, 7.2, 0.3)):
+        pin(y, z, r, 3.06, "Steel", bevel=0.06, slot=r > 0.28)
+    # Selector on both sides, magazine catch behind the well, and the seam ring at the front of the receiver
+    for s in (-1, 1):
+        pin(0.4, 7.3, 0.5, 0.35, "Steel", x=s * 1.55, bevel=0.08)
+        prism([(0.2, 7.0), (2.3, 7.35), (2.3, 7.75), (0.2, 7.6)], 0.25, "Steel", x=s * 1.68, bevel=0.08)
+    prism([(7.4, 5.3), (8.3, 5.3), (8.2, 3.6), (7.8, 3.3)], 1.1, "Steel", bevel=0.12)
+    lathe([(15.9, 2.0), (16.7, 2.0)], bore, "Steel", sides=56, bevel=0.07)
+    text("UPLINK LU-K4  CAL 9", -5.0, 6.1, 0.6, -1.455)
+    rail(-3, 14, 10.8)
+    lathe([(16, 0.95), (20, 0.75), (42, 0.72), (42, 0.46), (39, 0.46)], bore, "Barrel", sides=48)
+    # Ring at the back, hooded post at the front. Both centre on z 13.3
+    box(-1.4, 0.6, 11.5, 12.3, 2.2, "Steel", bevel=0.1)
+    box(-0.7, -0.1, 12.2, 12.6, 0.9, "Steel", bevel=0.05)
+    ghost = lathe([(-0.7, 1.1), (-0.1, 1.1)], 13.3, "Steel", sides=40, bevel=0.05)
+    cut(ghost, lathe([(-2, 0.87), (1, 0.87)], 13.3, "Steel", sides=40, bevel=0))
+    prism([(35.6, 10.6), (38.4, 10.6), (37.8, 12.3), (36.2, 12.3)], 1.3, "Steel", bevel=0.15, segments=3)
+    box(36.8, 37.2, 12.0, 13.3, 0.3, "Steel", bevel=0.03)
+    hood = lathe([(36.3, 1.35), (37.7, 1.35)], 13.3, "Steel", sides=48, bevel=0.06)
+    cut(hood, lathe([(35, 1.12), (39, 1.12)], 13.3, "Steel", sides=48, bevel=0))
+    trigger(5.2)
+
+    part("Handguard")
+    shroud = lathe([(16.8, 1.95), (39.4, 1.95), (39.8, 1.7)], bore, "Steel", sides=56, bevel=0.08)
+    holes = [turn(pin(y, bore, 0.55, 6, bevel=0), "Y", angle, y, bore) for i in range(7) for y in [20.4 + i * 2.6] for angle in ((0, 90) if i % 2 else (45, -45))]
+    cut(shroud, lathe([(16, 1.55), (41, 1.55)], bore, "Steel", sides=48, bevel=0), *holes)
+    prism([(18, 8.0), (18, 5.4), (20, 4.9), (32.5, 5.1), (34.5, 6.2), (34.5, 8.0)], 3.4, "Polymer", bevel=0.45, segments=4)
+    for y in [20.6 + i * 1.5 for i in range(8)]:
+        box(y, y + 0.7, 5.5, 7.3, 3.62, "Polymer", bevel=0.14, segments=3)
+
+    part("Magazine")
+    smg_magazine(-13.0)
+
+    part("Grip")
+    prism([(-3.0, 5.3), (1.5, 5.3), (1.2, 3.6), (0.2, 0.2), (-1.0, -4.6), (-1.7, -5.2), (-5.0, -4.5), (-5.3, -3.8), (-4.3, -0.4), (-3.5, 2.8)], 2.8, "Polymer", bevel=0.55, segments=4)
+    for s in (-1, 1):
+        prism([(-2.6, 3.0), (0.3, 3.0), (-0.4, 0.2), (-1.6, -3.9), (-4.4, -3.3), (-3.5, -0.4)], 0.14, "Checker", x=s * 1.4, bevel=0.05)
+
+    part("Stock")
+    box(-8.3, -6.8, 5.6, 10.9, 3.0, "Steel", bevel=0.25, segments=3)
+    for s in (-1, 1):
+        tube(-27, -7.5, 10.0, 0.42, "Steel", x=s * 1.1, sides=24)
+        prism([(-7.6, 7.0), (-7.6, 6.1), (-10, 5.6), (-27, -1.6), (-27, -0.7), (-10.2, 6.5)], 0.8, "Steel", x=s * 1.1, bevel=0.2, segments=3)
+        pin(-7.5, 8.3, 0.45, 0.3, "Steel", x=s * 1.5, slot=True)
+    box(-18.4, -17.4, 9.7, 10.3, 2.2, "Steel", bevel=0.1)
+    ring(-7.6, 4.9, 0.0, 0.65, 0.16, "Steel")
+    prism([(-27.9, 11.0), (-26.5, 11.0), (-25.9, 5.0), (-26.3, -2.6), (-27.7, -2.6), (-27.3, 5.0)], 3.3, "Rubber", bevel=0.35, segments=4)
+
+    return {"Trigger": (4.0, 5.2), "Bolt": (10, bore)}, MOUNTS["Smg"], (0, -0.4, 13.3), 24
+
+
+def marksman_magazine(bottom):
+    prism([(7.9, 6.4), (14.6, 6.4), (15.3, bottom), (8.5, bottom - 0.5)], 2.3, "Steel", bevel=0.25, segments=3)
+    for s in (-1, 1):
+        for y in (9.3, 11.1, 12.9):
+            prism([(y, 3.0), (y + 0.8, 3.0), (y + 1.25, bottom + 0.9), (y + 0.45, bottom + 0.9)], 0.16, "Steel", x=s * 1.15, bevel=0.06)
+        box(8.4, 13.6, 6.2, 6.8, 0.2, "Steel", x=s * 0.95, bevel=0.05)
+    prism([(8.2, bottom - 0.4), (15.6, bottom + 0.1), (15.7, bottom - 0.6), (8.3, bottom - 1.1)], 2.65, "Polymer", bevel=0.15, segments=3)
+    cartridge(8.3, 6.7, 5.8, 0.55)
+
+
+def marksman():
+    # Semi-automatic marksman rifle, 97 cm long, 46 cm barrel. Signature: sand coloured furniture, long slotted handguard and a straight stock.
+    bore = 9.2
+    upper = prism([(-7, 7.9), (20, 7.9), (20, 11.1), (-6.2, 11.1), (-7, 10.4)], 3.1, "Receiver", bevel=0.3, segments=4)
+    cut(upper, box(6.2, 12.6, 8.8, 10.3, 1.2, "Steel", x=-1.55, bevel=0))
+    box(6.0, 12.8, 8.9, 10.2, 1.0, "Bare", bone="Bolt", x=-0.95, bevel=0.08)
+    prism([(-7, 5.2), (7.2, 5.2), (7.4, 3.6), (15.3, 3.6), (15.6, 5.6), (17.5, 6.4), (17.5, 8.1), (-7, 8.1)], 2.8, "Receiver", bevel=0.22, segments=3)
+    for y, z in ((-5.9, 7.2), (1.0, 7.5), (6.2, 7.0), (16.3, 7.3)):
+        pin(y, z, 0.3, 2.96, "Steel", bevel=0.07, slot=True)
+    for s in (-1, 1):
+        pin(2.6, 7.0, 0.5, 0.35, "Steel", x=s * 1.5, bevel=0.08)
+        prism([(2.4, 6.75), (4.4, 7.0), (4.4, 7.4), (2.4, 7.3)], 0.25, "Steel", x=s * 1.63, bevel=0.08)
+    pin(8.4, 6.0, 0.5, 3.1, "Steel", bevel=0.1)
+    box(13.4, 14.3, 8.9, 10.2, 0.7, "Steel", x=-1.6, bevel=0.12)  # throws the empty cases forward
+    # Charging handle: a bar across the back
+    box(-8.0, -6.6, 10.2, 10.8, 1.4, "Steel", bevel=0.12)
+    box(-8.0, -7.1, 10.15, 10.85, 4.0, "Steel", bevel=0.18, segments=3)
+    text("UPLINK LU-D5  CAL 7.6", -5.0, 6.1, 0.6, -1.405)
+    rail(-5.5, 19.5, 11.0)
+    lathe([(19, 1.2), (24, 1.1), (50, 0.9), (64.2, 0.8)], bore, "Barrel", sides=56)
+    prism([(48.5, 8.1), (52, 8.1), (52, 10.6), (51, 12.2), (48.5, 12.2)], 2.0, "Steel", bevel=0.2, segments=3)
+    lathe([(44, 0.5), (49, 0.5)], 11.3, "Steel", sides=32)
+    trigger(5.2)
+
+    part("Handguard")
+    half, low, high = 2.05, 6.6, 11.8
+    guard_shape = bar([(-half, low + 1.1), (-1.0, low), (1.0, low), (half, low + 1.1), (half, high - 1.1), (1.0, high), (-1.0, high), (-half, high - 1.1)], 20.1, 46.5, "Sand", bevel=0.15, segments=3)
+    cut(guard_shape, lathe([(19, 1.5), (48, 1.5)], bore, "Sand", sides=40, bevel=0),
+        *(prism([(y, 8.6), (y + 0.5, 8.1), (y + 3.3, 8.1), (y + 3.8, 8.6), (y + 3.8, 9.8), (y + 3.3, 10.3), (y + 0.5, 10.3), (y, 9.8)], 6, "Sand", bevel=0) for y in (22.2, 27.0, 31.8, 36.6, 41.4)),
+        *(box(y, y + 2.6, 6.0, 6.95, 0.7, "Sand", bevel=0) for y in (23.0, 27.8, 32.6, 37.4, 42.2)))
+    for y in (21.1, 45.6):
+        pin(y, 7.9, 0.34, 4.16, "Steel", slot=True)
+    ring(44.9, 6.2, 0.0, 0.6, 0.15, "Steel")
+
+    part("Muzzle")
+    hider = lathe([(63.6, 1.0), (64, 1.2), (69.5, 1.2), (69.5, 0.5), (65, 0.5)], bore, "Steel", sides=48, bevel=0.06)
+    cut(hider, *(turn(box(65.6, 68.9, bore - 0.22, bore + 0.22, 4, "Steel", bevel=0), "Y", angle, 67, bore) for angle in (30, 90, 150)))
+
+    part("Magazine")
+    marksman_magazine(-4.0)
+
+    part("Grip")
+    prism([(-3.0, 5.3), (1.6, 5.3), (1.3, 3.8), (0.2, 0.2), (-1.3, -5.4), (-2.0, -5.9), (-5.2, -5.0), (-5.6, -4.3), (-4.5, -0.6), (-4.0, 2.0), (-4.4, 4.0)], 2.9, "Sand", bevel=0.55, segments=4)
+    for s in (-1, 1):
+        prism([(-2.7, 2.9), (0.3, 2.9), (-0.5, 0.2), (-1.9, -4.5), (-4.6, -3.8), (-3.7, -0.4)], 0.14, "Checker", x=s * 1.45, bevel=0.05)
+
+    part("Stock")
+    tube(-14, -6.8, 9.2, 1.5, "Steel", sides=48)
+    body = prism([(-11, 10.9), (-11, 7.2), (-14, 6.2), (-20, 1.0), (-26.5, -2.4), (-26.5, 11.3), (-13, 11.3)], 3.2, "Sand", bevel=0.5, segments=4)
+    cut(body, prism([(-16.5, 6.0), (-23.6, 6.0), (-23.6, 1.4), (-20.6, 2.6)], 6, "Sand", bevel=0))
+    prism([(-25, 11.2), (-14.5, 11.2), (-15.3, 12.5), (-24.6, 12.5)], 2.6, "Polymer", bevel=0.4, segments=4)
+    pad = box(-28, -26.3, -2.8, 11.6, 3.2, "Rubber", bevel=0.35, segments=3)
+    cut(pad, *(box(-28.3, -27.85, z, z + 0.3, 4, "Rubber", bevel=0) for z in [-1.6 + i * 1.2 for i in range(11)]))
+    for y, z in ((-13.0, 9.2), (-24.6, 8.8)):
+        pin(y, z, 0.42, 3.24, "Steel", slot=True)
+    ring(-24.2, -1.9, 0.0, 0.65, 0.16, "Steel")
+
+    part("Optic")
+    scope(-6.0, 18.0, 11.9, 14.9, 1.4, 2.25, 1.95, 6.8)
+
+    return {"Trigger": (4.0, 5.2), "Bolt": (9, 9.6)}, MOUNTS["Marksman"], (0, -6, 14.9), 10
+
+
+def raised_dot():
+    """Red dot for a rail at z 11.7, high enough to look over a ring sight."""
+    base = box(3.6, 8.8, 11.2, 13.4, 2.7, "Receiver", bevel=0.12, segments=3)
+    cut(base, prism([(4.9, 12.2), (7.5, 12.2), (7.1, 13.0), (5.3, 13.0)], 4, "Receiver", bevel=0), box(1, 11, 11.0, 11.72, 2.15, "Receiver", bevel=0))
+    for s in (-1, 1):
+        pin(6.2, 11.75, 0.34, 0.3, "Steel", x=s * 1.4, slot=True)
+    reflex(3.8, 8.6, 13.3, 15.3, 1.6, 1.4)
+
+
+def extra_parts_2():
+    """Optional parts for the submachine gun and the marksman rifle, in a third set of textures."""
+    part("Smg_Optic_RedDot")
+    raised_dot()
+
+    part("Smg_Muzzle_Suppressor")
+    suppressor(40.2, 57.0, 9.2, 1.75, 0.48, 0.95)
+
+    part("Smg_Magazine_Extended")
+    smg_magazine(-18.5)
+
+    part("Smg_Stock_Short")
+    box(-8.0, -6.8, 5.6, 10.9, 3.0, "Steel", bevel=0.3, segments=4)
+    ring(-8.5, 8.2, 0.0, 0.65, 0.16, "Steel")
+
+    part("Marksman_Optic_RedDot")
+    box(3.6, 8.8, 11.5, 12.6, 2.7, "Receiver", bevel=0.12, segments=3)
+    for s in (-1, 1):
+        pin(6.2, 12.0, 0.34, 0.3, "Steel", x=s * 1.4, slot=True)
+    reflex(3.8, 8.6, 12.5, 14.5, 1.6, 1.4)
+
+    part("Marksman_Muzzle_Suppressor")
+    suppressor(63.4, 82.0, 9.2, 1.95, 0.5, 1.05)
+
+    part("Marksman_Muzzle_Brake")
+    brake = bar([(-1.6, 8.3), (-1.1, 7.9), (1.1, 7.9), (1.6, 8.3), (1.6, 10.1), (1.1, 10.5), (-1.1, 10.5), (-1.6, 10.1)], 64.0, 70.5, "Steel", bevel=0.1, segments=3)
+    cut(brake, lathe([(63, 0.5), (72, 0.5)], 9.2, "Steel", sides=32, bevel=0),
+        *(box(y, y + 1.1, 8.5, 9.9, 5, "Steel", bevel=0) for y in (65.2, 67.0, 68.8)))
+    lathe([(63.4, 1.0), (63.7, 1.2), (64.3, 1.2)], 9.2, "Steel", sides=40, bevel=0.06)
+
+    part("Marksman_Magazine_Extended")
+    marksman_magazine(-7.4)
+
+    return optional_mounts()
+
+
 def extra_parts():
     """More optional parts, in their own set of textures so the first set stays as it is."""
     part("Rifle_Optic_Scope")
@@ -698,12 +894,7 @@ def extra_parts():
     pin(10.5, 6.5, 0.24, 2.6, "Steel", slot=True)
 
     part("Shotgun_Optic_RedDot")
-    # High enough to look over the ghost ring
-    base = box(3.6, 8.8, 11.2, 13.4, 2.7, "Receiver", bevel=0.12, segments=3)
-    cut(base, prism([(4.9, 12.2), (7.5, 12.2), (7.1, 13.0), (5.3, 13.0)], 4, "Receiver", bevel=0), box(1, 11, 11.0, 11.72, 2.15, "Receiver", bevel=0))
-    for s in (-1, 1):
-        pin(6.2, 11.75, 0.34, 0.3, "Steel", x=s * 1.4, slot=True)
-    reflex(3.8, 8.6, 13.3, 15.3, 1.6, 1.4)
+    raised_dot()
 
     part("Shotgun_Muzzle_Choke")
     choke = lathe([(56.9, 1.2), (57.2, 1.42), (62.2, 1.42), (64.6, 1.18), (64.8, 1.1)], 9.6, "Receiver", sides=56, bevel=0.07)
@@ -823,7 +1014,7 @@ def optional_parts():
     return optional_mounts()
 
 
-bones, mounts, sight, relief = {"rifle": rifle, "pistol": pistol, "shotgun": shotgun, "sniper": sniper, "parts": optional_parts, "extras": extra_parts}[NAME]()
+bones, mounts, sight, relief = {"rifle": rifle, "pistol": pistol, "shotgun": shotgun, "sniper": sniper, "smg": smg, "marksman": marksman, "parts": optional_parts, "extras": extra_parts, "extras2": extra_parts_2}[NAME]()
 
 
 def join(name, objects):
@@ -1077,7 +1268,7 @@ if not body:
     shot("side", (-200, 0, 0), (0, 0, 0), ortho=150)
     shot("close", (-150, -80, 55), (0, 0, 0), fov=46)
     sys.exit()
-mid, span = {"rifle": (19, 102), "pistol": (4, 32), "shotgun": (14, 98), "sniper": (21, 114)}[NAME]
+mid, span = {"rifle": (19, 102), "pistol": (4, 32), "shotgun": (14, 98), "sniper": (21, 114), "smg": (7, 78), "marksman": (21, 104)}[NAME]
 clay = bpy.data.materials.new("Clay")
 for prefix, override in (("grey_", clay), ("", None)):
     bpy.context.view_layer.material_override = override
@@ -1085,3 +1276,6 @@ for prefix, override in (("grey_", clay), ("", None)):
     shot(prefix + "close", (-span * 0.38, mid + span * 0.22, span * 0.2), (0, mid - span * 0.06, 6), fov=42)
 shot("left", (span * 0.5, mid - span * 0.3, span * 0.3), (0, mid, 5), fov=42)
 shot("aim", (0, sight[1] - relief, sight[2]), (0, 200, sight[2]), fov=50)
+shot("top", (0, mid, 200), (0, mid + 0.01, 0), ortho=span)
+shot("front", (0, 300, 4), (0, 0, 4), ortho=40)
+shot("hip", (11, -22, 18), (11, 200, 18), fov=70)
