@@ -53,6 +53,8 @@ def import_textures():
         normal = path.endswith("_N.png")
         item.set_editor_properties(dict(srgb=not normal, compression_settings=unreal.TextureCompressionSettings.TC_NORMALMAP if normal else unreal.TextureCompressionSettings.TC_DEFAULT,
                                         lod_group=unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP if normal else unreal.TextureGroup.TEXTUREGROUP_WORLD))
+        if any(word in path for word in ("Leaves", "SpruceBranch")):  # or leaves thin out with distance
+            item.set_editor_properties(dict(do_scale_mips_for_alpha_coverage=True, alpha_coverage_thresholds=unreal.Vector4(0, 0, 0, .4)))
         assets.save_loaded_asset(item)
 
 
@@ -138,7 +140,7 @@ def make_materials():
     ground = g.finish(BASE_COLOR=g.times(base, shade), NORMAL=bumps, ROUGHNESS=g.number("Roughness", .95), SPECULAR=g.number("Specular", .2))
 
     # Leaves on cards, and grass made of real blades
-    foliage = dict(two_sided=True, shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    foliage = dict(two_sided=True, used_with_nanite=True, shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     g = Graph("M_Leaves", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=.4, **foliage)
     leaf = g.sample("BC", "Leaves_BC")
     base = g.times(g.times((leaf, "RGB"), g.colour("Tint", 1, 1, 1)), g.times((g.node("VertexColor"), "G"), g.variation(.75, 1.15)))
@@ -163,6 +165,7 @@ def make_materials():
 
     pair = lambda name: {"BC": name + "_BC", "N": name + "_N"}
     instance("Bark", surface, pair("Bark"), Moss=.35)
+    instance("BirchBark", surface, pair("BirchBark"), Moss=.2)
     instance("Rock", surface, pair("Rock"), Moss=.85)
     instance("Concrete", surface, pair("Concrete"))
     instance("Planks", surface, pair("Planks"), Roughness=.8)

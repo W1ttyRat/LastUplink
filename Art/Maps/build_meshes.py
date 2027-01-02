@@ -65,7 +65,7 @@ class Piece:
         for i, (centre, radius) in enumerate(rings):
             centre = Vector(centre)
             ahead = Vector(rings[min(i + 1, len(rings) - 1)][0]) - Vector(rings[max(i - 1, 0)][0])
-            turn = ahead.to_track_quat("Z", "Y")
+            turn = Vector((0, 0, 1)).rotation_difference(ahead)  # the shortest turn, or the rings of an upright trunk twist against each other
             along += (centre - Vector(rings[i - 1][0])).length if i else 0
             ring = []
             for s in range(sides + 1):
@@ -131,7 +131,7 @@ def spruce(name, seed, tall, radius):
     stops = [-60, 0, 25, 70, 150, 300, 500, 750, 1000, tall]
     size = lambda z: radius * (1.6 if z <= 0 else 1.3 if z == 25 else 1.08 if z == 70 else max(.06, 1 - .93 * z / tall))
     roots = [random.uniform(.85, 1.35) for _ in range(5)]
-    trunk.tube([(centre(z), size(z)) for z in stops], 16, (2, 220),
+    trunk.tube([(centre(z), size(z)) for z in stops], 16, (2, 150),
                bump=lambda i, a: 1 + (roots[int(a / math.tau * 5) % 5] - 1) * max(0, 1 - i / 3) * abs(math.sin(a * 2.5)) + .03 * math.sin(a * 5 + i))
     for _ in range(9):  # dead stubs below the crown
         z, a = random.uniform(130, 300), random.uniform(0, math.tau)
@@ -163,8 +163,8 @@ def birch(name, seed, tall):
     random.seed(seed)
     bend = [random.uniform(-40, 40) for _ in range(2)]
     centre = lambda z: Vector(((z / tall) ** 2 * bend[0], (z / tall) ** 2 * bend[1], z))
-    trunk = Piece(name + "_Trunk", "Bark")
-    trunk.tube([(centre(z), 21 * max(.1, 1 - .85 * z / tall) * (1.35 if z <= 0 else 1)) for z in (-50, 0, 40, 150, 350, 550, 750, tall)], 12, (1, 220))
+    trunk = Piece(name + "_Trunk", "BirchBark")
+    trunk.tube([(centre(z), 21 * max(.1, 1 - .85 * z / tall) * (1.35 if z <= 0 else 1)) for z in (-50, 0, 40, 150, 350, 550, 750, tall)], 12, (1, 130))
     crown = Piece(name + "_Leaves", "Leaves")
     for _ in range(17):
         z, a = random.uniform(300, tall * .9), random.uniform(0, math.tau)

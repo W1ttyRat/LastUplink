@@ -1,9 +1,10 @@
 # Draws the tileable surface textures and the leaf cards used by the maps.
-# Run: python Art/Maps/build_textures.py (needs numpy and Pillow)
+# Run: python Art/Maps/build_textures.py (needs numpy and Pillow). Add names to draw only those: surfaces, bark, spruce, leaves
 
 import math
 import os
 import random
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -90,14 +91,6 @@ def surfaces():
     colour = mix(colour, (.44, .46, .33), smooth(.62, .75, noise(110)) * fine * .7)
     save("Rock", colour, big * 1.5 + fine * .8 + cracks * .35, 6)
 
-    # Bark: tall plates with dark gaps
-    warp = noise(200)
-    plates = smooth(.0, .16, np.abs(noise(38, 260, 4) - .5) * 2)
-    fine = noise(12, 60, 3)
-    colour = mix((.085, .065, .05), (.36, .29, .23), plates * (.55 + .45 * fine))
-    colour = mix(colour, (.25, .29, .17), smooth(.6, .8, warp) * .45)
-    save("Bark", colour, plates + fine * .35, 6)
-
     # Concrete with stains and pits
     big, fine = noise(400), noise(9, octaves=3)
     colour = mix((.40, .395, .38), (.56, .55, .525), big * .7 + fine * .3)
@@ -124,6 +117,46 @@ def surfaces():
     save("Planks", colour, gap * 1.5 + grain * .5, 3)
 
 
+def plates(across, along):
+    """Long rounded plates that tile: how far each pixel is from the gap to the next plate, and a random shade for its plate."""
+    y, x = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+    x, y = x + (noise(150) - .5) * .05 + (noise(30) - .5) * .012, y + (noise(120) - .5) * .06
+    first, second, shade = np.full((SIZE, SIZE), 9.0), np.full((SIZE, SIZE), 9.0), np.zeros((SIZE, SIZE))
+    for i in range(across):
+        for j in range(along):
+            px, py = (i + .5 * (j % 2) + rng.uniform(.15, .85)) / across, (j + rng.uniform(.1, .9)) / along
+            dx, dy = (x - px + .5) % 1 - .5, (y - py + .5) % 1 - .5
+            far = np.hypot(dx * across, dy * along)
+            nearest = far < first
+            second = np.where(nearest, first, np.minimum(second, far))
+            first, shade = np.where(nearest, far, first), np.where(nearest, rng.random(), shade)
+    return second - first, shade
+
+
+def bark():
+    # Spruce: long flaky plates with dark gaps between them
+    gap, shade = plates(15, 3)
+    plate, fine = smooth(.0, .2, gap), noise(10, 70, 4)
+    colour = mix((.25, .19, .15), (.44, .36, .29), np.clip(shade * .55 + fine * .6 - .1, 0, 1)) * (.42 + .58 * plate)[..., None]
+    save("Bark", colour, plate * 1.6 + fine * .6 + shade * .3, 5)
+
+    # Birch: white paper with short dark lines across it and a few black scars
+    fine, broad = noise(90, 10, 4), noise(260)
+    colour = mix((.66, .63, .57), (.86, .84, .79), fine * .6 + broad * .4)
+    image = Image.new("L", (SIZE, SIZE), 0)
+    draw = ImageDraw.Draw(image)
+    for count, long, tall in ((150, (30, 130), (3, 7)), (9, (50, 130), (16, 36))):
+        for _ in range(count):
+            px, py, half_x, half_y = rng.uniform(0, SIZE), rng.uniform(0, SIZE), rng.uniform(*long) / 2, rng.uniform(*tall) / 2
+            for ox in (-SIZE, 0, SIZE):
+                for oy in (-SIZE, 0, SIZE):
+                    draw.ellipse((px + ox - half_x, py + oy - half_y, px + ox + half_x, py + oy + half_y), fill=255)
+    marks = np.asarray(image) / 255
+    near = sum(np.roll(marks, (dy, dx), (0, 1)) for dx in (-3, 0, 3) for dy in (-2, 0, 2)) / 9
+    marks = smooth(.35, .8, near * (.55 + .9 * noise(26, 8, 3)))
+    save("BirchBark", mix(colour, (.13, .115, .10), marks), fine * .25 - marks * .5, 3)
+
+
 def card(name, paint):
     """A leaf card with alpha, drawn at double size. The colour is spread under the clear parts, so edges have no dark rim."""
     image = Image.new("RGBA", (2048, 2048), (0, 0, 0, 0))
@@ -135,8 +168,9 @@ def card(name, paint):
     for radius in (2, 6, 20, 80):
         blur = lambda a: np.asarray(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius))) / 255
         spread = blur(colour) / np.maximum(blur(np.repeat(weight, 3, 2)), 1 / 255)
-        empty = filled.sum(2) == 0
+        empty = (filled.sum(2) == 0) & (blur(alpha) > .06)  # with less than that the division is only noise
         filled[empty] = spread[empty]
+    filled[filled.sum(2) == 0] = filled[alpha > .5].mean(0)
     save(name, np.dstack([filled, alpha]))
 
 
@@ -146,7 +180,7 @@ def green(base, spread=.25):
 
 
 def spruce(draw):
-    """One spruce branch from the bottom middle to the top, with needles on every twig."""
+    """One spruce branch from the bottom middle to the top, with needles on every twig and clear gaps between the twigs."""
     def twig(x, y, angle, length, width):
         steps = int(length / 5)
         for i in range(steps):
@@ -158,14 +192,14 @@ def spruce(draw):
                 draw.line((cx, cy, cx + math.cos(a) * reach, cy - math.sin(a) * reach), fill=green((.19, .265, .13)), width=5)
         draw.line((x, y, x + math.cos(angle) * length, y - math.sin(angle) * length), fill=(74, 56, 38, 255), width=width)
 
-    for i in range(25):
-        t = i / 25
+    for i in range(14):
+        t = i / 14
         y = 2000 - 1750 * t
         for side in (-1, 1):
-            length = (820 * (1 - t) ** .8 + 120) * random.uniform(.8, 1.05) * min(1, .45 + t * 3)
-            angle = math.pi / 2 - side * random.uniform(.75, .95)
+            length = (820 * (1 - t) ** .8 + 120) * random.uniform(.68, 1.08) * min(1, .45 + t * 3)
+            angle = math.pi / 2 - side * random.uniform(.78, 1.08)
             twig(1024, y, angle, length, 9)
-            for k in (.35, .6):
+            for k in (.3, .62):
                 if length > 380:
                     twig(1024 + math.cos(angle) * length * k, y - math.sin(angle) * length * k, angle + side * .6, length * .35, 6)
     twig(1024, 2040, math.pi / 2, 1900, 20)
@@ -190,6 +224,6 @@ def leaves(draw):
 
 
 if __name__ == "__main__":
-    surfaces()
-    card("SpruceBranch", spruce)
-    card("Leaves", leaves)
+    steps = dict(surfaces=surfaces, bark=bark, spruce=lambda: card("SpruceBranch", spruce), leaves=lambda: card("Leaves", leaves))
+    for step in sys.argv[1:] or steps:
+        steps[step]()
