@@ -30,11 +30,14 @@ public:
 	/** Called by a character when its health reaches zero */
 	void OnCharacterDied(AUplinkCharacter* Victim);
 
+	/** Once per round, before it starts: swaps the dealt gun for another one and some armour, or loses it */
+	void Gamble(AUplinkCharacter* Character);
+
 protected:
 	/** Every player carries this */
 	UPROPERTY(EditDefaultsOnly, Category = "Loadout") TObjectPtr<UUplinkWeaponData> Pistol;
-	/** Added from gear level 1 */
-	UPROPERTY(EditDefaultsOnly, Category = "Loadout") TObjectPtr<UUplinkWeaponData> Rifle;
+	/** From gear level 1 each player is dealt a random one of these every round */
+	UPROPERTY(EditDefaultsOnly, Category = "Loadout") TArray<TObjectPtr<UUplinkWeaponData>> MainGuns;
 
 private:
 	int32 TeamSize = 1;
@@ -53,6 +56,7 @@ private:
 	void RespawnEveryone();
 	void CheckElimination(const APawn* Ignored = nullptr);
 	void EndRound(int32 Winner);
+	void Equip(AUplinkCharacter* Character) const;
 	void SpawnTarget(const FTransform& Spot);
 	void SpectateTeammate(APlayerController* Player, const APawn* Ignored) const;
 };

@@ -7,4 +7,5 @@ void AUplinkPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AUplinkPlayerState, Team);
+	DOREPLIFETIME(AUplinkPlayerState, Deal);
 }

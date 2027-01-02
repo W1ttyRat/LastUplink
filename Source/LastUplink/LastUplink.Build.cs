@@ -13,6 +13,7 @@ public class LastUplink : ModuleRules
 			"Core",
 			"CoreUObject",
 			"Engine",
+			"RenderCore",
 			"InputCore",
 			"EnhancedInput",
 			"AIModule",

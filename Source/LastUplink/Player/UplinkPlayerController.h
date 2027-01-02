@@ -19,6 +19,9 @@ public:
 	/** Sends the chosen gun parts to the host. Used right away before a round, otherwise from the next spawn. */
 	UFUNCTION(Server, Reliable) void ServerSetParts(const TArray<FName>& PartIds);
 
+	/** Asks the host to gamble the dealt gun, see AUplinkGameMode::Gamble */
+	UFUNCTION(Server, Reliable) void ServerGamble();
+
 	/** For the HUD */
 	double LastHitTime = -1.0;
 	bool bLastHitHead = false;
@@ -48,6 +51,7 @@ private:
 	TSharedPtr<class SWidget> Menu;
 	void ToggleMenu();
 	void ToggleProne();
+	void Gamble();
 #if !UE_BUILD_SHIPPING
 	void AutoPlay();
 #endif

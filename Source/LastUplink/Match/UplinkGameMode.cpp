@@ -136,18 +136,45 @@ void AUplinkGameMode::SetPlayerDefaults(APawn* PlayerPawn)
 	Super::SetPlayerDefaults(PlayerPawn);
 
 	AUplinkCharacter* Character = Cast<AUplinkCharacter>(PlayerPawn);
-	const AUplinkPlayerState* PlayerState = PlayerPawn->GetPlayerState<AUplinkPlayerState>();
+	AUplinkPlayerState* PlayerState = PlayerPawn->GetPlayerState<AUplinkPlayerState>();
 	if (!Character || !PlayerState)
 	{
 		return;
 	}
-	const uint8 Gear = bPractice ? 1 : State()->Gear[PlayerState->Team];
+	const bool bDealt = State()->Gear[PlayerState->Team] >= 1 && !MainGuns.IsEmpty();
+	PlayerState->Deal = bDealt ? EUplinkDeal::Dealt : EUplinkDeal::None;
+	PlayerState->MainGun = bDealt ? FMath::RandHelper(MainGuns.Num()) : INDEX_NONE;
+	Equip(Character);
+}
+
+void AUplinkGameMode::Equip(AUplinkCharacter* Character) const
+{
+	const AUplinkPlayerState* PlayerState = Character->GetPlayerState<AUplinkPlayerState>();
 	TArray<UUplinkWeaponData*> Loadout = { Pistol };
-	if (Gear >= 1)
+	if (bPractice)
 	{
-		Loadout.Add(Rifle);
+		Loadout.Append(MainGuns); // everything, to try it
 	}
-	Character->InitForRound(PlayerState->Team, Loadout, PlayerState->PartIds, Gear >= 2 ? UplinkRules::GearArmour : 0.f);
+	else if (MainGuns.IsValidIndex(PlayerState->MainGun))
+	{
+		Loadout.Add(MainGuns[PlayerState->MainGun]);
+	}
+	const float Armour = (State()->Gear[PlayerState->Team] >= 2 ? UplinkRules::GearArmour : 0.f)
+		+ (PlayerState->Deal == EUplinkDeal::Won ? UplinkRules::GambleArmour : 0.f);
+	Character->InitForRound(PlayerState->Team, Loadout, PlayerState->PartIds, Armour);
+	UE_LOG(LogLastUplink, Log, TEXT("Team %d gets %s, deal %d, armour %.0f"), PlayerState->Team, *GetNameSafe(Character->GetMainWeapon()), int32(PlayerState->Deal), Armour);
+}
+
+void AUplinkGameMode::Gamble(AUplinkCharacter* Character)
+{
+	AUplinkPlayerState* PlayerState = Character ? Character->GetPlayerState<AUplinkPlayerState>() : nullptr;
+	if (!PlayerState || !Character->IsAlive() || State()->Phase != EUplinkPhase::Freeze || PlayerState->Deal != EUplinkDeal::Dealt)
+	{
+		return;
+	}
+	PlayerState->MainGun = UplinkRules::Gamble(PlayerState->MainGun, MainGuns.Num(), FMath::FRand());
+	PlayerState->Deal = PlayerState->MainGun == INDEX_NONE ? EUplinkDeal::Bust : EUplinkDeal::Won;
+	Equip(Character);
 }
 
 void AUplinkGameMode::OnCharacterDied(AUplinkCharacter* Victim)

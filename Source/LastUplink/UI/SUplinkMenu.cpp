@@ -198,6 +198,7 @@ TSharedRef<SWidget> SUplinkMenu::MakeControlsPage() const
 		{ TEXT("Look down sights"), TEXT("Tap right mouse") },
 		{ TEXT("Reload"), TEXT("R") },
 		{ TEXT("Switch gun"), TEXT("Q") },
+		{ TEXT("Gamble dealt gun"), TEXT("G") },
 		{ TEXT("Menu"), TEXT("Esc or M") } })
 	{
 		Rows->AddSlot().AutoHeight().Padding(0.f, 6.f)

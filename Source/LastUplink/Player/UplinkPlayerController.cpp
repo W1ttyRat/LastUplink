@@ -11,6 +11,7 @@
 #include "SUplinkLoadout.h"
 #include "SUplinkMenu.h"
 #include "UplinkCharacter.h"
+#include "UplinkGameMode.h"
 #include "UplinkGameState.h"
 #include "UplinkPlayerState.h"
 #include "UplinkSettings.h"
@@ -21,6 +22,20 @@ void AUplinkPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AUplinkPlayerController::ToggleMenu);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &AUplinkPlayerController::ToggleMenu); // Escape ends Play In Editor
 	InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &AUplinkPlayerController::ToggleProne);
+	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &AUplinkPlayerController::Gamble);
+}
+
+void AUplinkPlayerController::Gamble()
+{
+	ServerGamble();
+}
+
+void AUplinkPlayerController::ServerGamble_Implementation()
+{
+	if (AUplinkGameMode* GameMode = GetWorld()->GetAuthGameMode<AUplinkGameMode>())
+	{
+		GameMode->Gamble(GetPawn<AUplinkCharacter>());
+	}
 }
 
 void AUplinkPlayerController::ToggleProne()
@@ -123,8 +138,18 @@ void AUplinkPlayerController::AutoPlay()
 {
 	AUplinkCharacter* Me = GetPawn<AUplinkCharacter>();
 	const AUplinkGameState* GS = GetWorld()->GetGameState<AUplinkGameState>();
-	if (!Me || !Me->IsAlive() || !GS || !GS->CanMove())
+	if (!Me || !Me->IsAlive() || !GS)
 	{
+		return;
+	}
+	if (!GS->CanMove())
+	{
+		// Gamble in every other round
+		const AUplinkPlayerState* State = GetPlayerState<AUplinkPlayerState>();
+		if (State && State->Deal == EUplinkDeal::Dealt && GS->Round % 2 == 0 && GS->GetSecondsLeft() < 3.f)
+		{
+			Gamble();
+		}
 		return;
 	}
 	const AUplinkCharacter* Enemy = nullptr;

@@ -23,7 +23,7 @@ namespace
 {
 	using namespace UplinkStyle;
 	const FLinearColor Panel(0.f, 0.f, 0.f, 0.45f);
-	const TCHAR* GearNames[] = { TEXT("PISTOL"), TEXT("RIFLE"), TEXT("RIFLE + ARMOUR") };
+	const TCHAR* GearNames[] = { TEXT("PISTOL"), TEXT("RANDOM GUN"), TEXT("RANDOM GUN + ARMOUR") };
 
 	FString ShortName(const APlayerState* Player)
 	{
@@ -61,12 +61,22 @@ void AUplinkHUD::DrawHUD()
 		return;
 	}
 	Unit = Canvas->SizeY / 1080.f;
+	// Our own character, or the teammate we are watching
+	const AUplinkCharacter* Viewed = Cast<AUplinkCharacter>(PlayerOwner->GetViewTarget());
+	if (Viewed && Viewed->IsAlive() && Viewed->IsInScope())
+	{
+		DrawScope(); // under everything else
+	}
 	DrawMatch(*GS, PS->Team);
 	DrawTeammates(PS->Team);
 	DrawKillFeed(*GS, PS->Team);
 
-	// Our own character, or the teammate we are watching
-	if (const AUplinkCharacter* Viewed = Cast<AUplinkCharacter>(PlayerOwner->GetViewTarget()); Viewed && Viewed->IsAlive())
+	if (GS->Phase == EUplinkPhase::Freeze)
+	{
+		DrawDeal(*PS);
+	}
+
+	if (Viewed && Viewed->IsAlive())
 	{
 		DrawPlayer(*Viewed);
 		DrawCrosshair(*Viewed);
@@ -172,6 +182,84 @@ void AUplinkHUD::DrawMatch(const AUplinkGameState& GS, int32 MyTeam)
 	default:
 		break;
 	}
+}
+
+void AUplinkHUD::DrawDeal(const AUplinkPlayerState& Player)
+{
+	const AUplinkCharacter* Me = Cast<AUplinkCharacter>(PlayerOwner->GetPawn());
+	const UUplinkWeaponData* Gun = Me ? Me->GetMainWeapon() : nullptr;
+	if (!Gun || Player.Deal == EUplinkDeal::None)
+	{
+		return;
+	}
+	// Below the crosshair
+	const FString Name = Gun->DisplayName.ToString().ToUpper();
+	DrawRect(Panel, Canvas->SizeX * 0.5f - 360.f * Unit, 650.f * Unit, 720.f * Unit, 104.f * Unit);
+	if (Player.Deal == EUplinkDeal::Dealt)
+	{
+		const int32 Bust = FMath::RoundToInt(UplinkRules::BustChance * 100.f);
+		Centred(FString::Printf(TEXT("DEALT: %s      G  GAMBLE"), *Name), 0.f, 660.f, 36.f, Text);
+		Centred(FString::Printf(TEXT("%d%%: another gun and +%.0f armour.  %d%%: only the pistol."), 100 - Bust, UplinkRules::GambleArmour, Bust), 0.f, 714.f, 24.f, Dim);
+	}
+	else
+	{
+		const bool bWon = Player.Deal == EUplinkDeal::Won;
+		Centred(bWon ? TEXT("THE GAMBLE PAID OFF") : TEXT("BUST"), 0.f, 660.f, 36.f, bWon ? Good : Bad);
+		Centred(bWon ? FString::Printf(TEXT("%s and +%.0f armour"), *Name, UplinkRules::GambleArmour) : TEXT("Only the pistol this round"), 0.f, 714.f, 24.f, Text);
+	}
+}
+
+void AUplinkHUD::DrawScope()
+{
+	const FVector2D Centre(Canvas->SizeX * 0.5, Canvas->SizeY * 0.5);
+	const double Radius = Canvas->SizeY * 0.46;
+	// A soft inner edge, then black past the corners of the screen
+	TArray<FCanvasUVTri> Triangles;
+	const auto AddRing = [&](double Inner, double Outer, const FLinearColor& InnerColour)
+	{
+		constexpr int32 Sides = 96;
+		for (int32 Side = 0; Side < Sides; ++Side)
+		{
+			const double A = UE_DOUBLE_TWO_PI * Side / Sides, B = UE_DOUBLE_TWO_PI * (Side + 1) / Sides;
+			const FVector2D DirA(FMath::Cos(A), FMath::Sin(A)), DirB(FMath::Cos(B), FMath::Sin(B));
+			FCanvasUVTri Triangle;
+			Triangle.V0_Pos = Centre + DirA * Inner;
+			Triangle.V1_Pos = Centre + DirB * Inner;
+			Triangle.V2_Pos = Centre + DirA * Outer;
+			Triangle.V0_Color = Triangle.V1_Color = InnerColour;
+			Triangle.V2_Color = FLinearColor::Black;
+			Triangles.Add(Triangle);
+			Triangle.V0_Pos = Centre + DirB * Outer;
+			Triangle.V0_Color = FLinearColor::Black;
+			Triangles.Add(Triangle);
+		}
+	};
+	AddRing(Radius * 0.9, Radius, FLinearColor(0.f, 0.f, 0.f, 0.f));
+	AddRing(Radius, Canvas->SizeX + Canvas->SizeY, FLinearColor::Black);
+	FCanvasTriangleItem Item(Triangles, GWhiteTexture);
+	Item.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Item);
+
+	// Thick posts that end in thin lines, with a mark every step and a dot in the middle
+	const float Thin = FMath::Max(1.f, 1.5f * Unit), Thick = 5.f * Unit;
+	for (const FVector2D Direction : { FVector2D(1, 0), FVector2D(-1, 0), FVector2D(0, 1), FVector2D(0, -1) })
+	{
+		const auto Line = [&](double From, double To, float Width)
+		{
+			const FVector2D A = Centre + Direction * From, B = Centre + Direction * To;
+			DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor::Black, Width);
+		};
+		Line(14.f * Unit, Radius * 0.55, Thin);
+		Line(Radius * 0.55, Radius, Thick);
+		const FVector2D Side(-Direction.Y, Direction.X);
+		for (int32 Mark = 1; Mark <= 4; ++Mark)
+		{
+			const FVector2D At = Centre + Direction * Radius * 0.11 * Mark;
+			DrawLine(At.X - Side.X * 6.f * Unit, At.Y - Side.Y * 6.f * Unit, At.X + Side.X * 6.f * Unit, At.Y + Side.Y * 6.f * Unit, FLinearColor::Black, Thin);
+		}
+	}
+	const float Dot = FMath::Max(2.f, 4.f * Unit);
+	DrawRect(FLinearColor(1.f, 0.05f, 0.03f), Centre.X - Dot * 0.5f, Centre.Y - Dot * 0.5f, Dot, Dot);
 }
 
 void AUplinkHUD::DrawTeammates(int32 MyTeam)
@@ -285,7 +373,7 @@ void AUplinkHUD::DrawCrosshair(const AUplinkCharacter& Character)
 	{
 		// The gap is the real spread cone, so what you see is where shots can land
 		const float HalfFOV = FMath::DegreesToRadians(PlayerOwner->PlayerCameraManager->GetFOVAngle() * 0.5f);
-		const float Cone = FMath::Tan(FMath::DegreesToRadians(Character.GetSpreadDegrees())) / FMath::Tan(HalfFOV) * X;
+		const float Cone = FMath::Tan(FMath::DegreesToRadians(Character.GetSpreadDegrees() + Character.GetStats().PelletSpread)) / FMath::Tan(HalfFOV) * X;
 		const float Gap = FMath::Max(3.f * Unit, Cone), Length = 9.f * Unit, Width = 2.f * Unit;
 		// The dark edge keeps it visible against bright walls
 		const auto Line = [this, Edge = FMath::Max(1.f, Unit)](float Left, float Top, float W, float H)
@@ -298,7 +386,7 @@ void AUplinkHUD::DrawCrosshair(const AUplinkCharacter& Character)
 		Line(X - Width * 0.5f, Y - Gap - Length, Width, Length);
 		Line(X - Width * 0.5f, Y + Gap, Width, Length);
 	}
-	else if (Character.HasOptic() && Character.GetAimAlpha() > 0.95f)
+	else if (Character.HasOptic() && !Character.IsInScope() && Character.GetAimAlpha() > 0.95f)
 	{
 		// The optic's dot. Aiming puts the optic exactly on the view axis, so the screen centre is inside its window
 		const float Size = 6.f * Unit;

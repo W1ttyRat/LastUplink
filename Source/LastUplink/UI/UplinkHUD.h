@@ -27,5 +27,7 @@ private:
 	void DrawTeammates(int32 MyTeam);
 	void DrawKillFeed(const class AUplinkGameState& GS, int32 MyTeam);
 	void DrawDamage(const class AUplinkPlayerController& Player);
+	void DrawDeal(const class AUplinkPlayerState& Player);
+	void DrawScope();
 	void DrawCrosshair(const class AUplinkCharacter& Character);
 };
