@@ -57,6 +57,12 @@ UUplinkMovementComponent::UUplinkMovementComponent()
 {
 	MaxWalkSpeed = 400.f;
 	MaxWalkSpeedCrouched = 200.f;
+	// Quick to start, stop and turn
+	MaxAcceleration = 4500.f;
+	BrakingDecelerationWalking = 3000.f;
+	// As high as the engine's default jump, but not as floaty
+	GravityScale = 1.35f;
+	JumpZVelocity = 488.f;
 	AirControl = 0.3f;
 	BrakingDecelerationFalling = 1500.f;
 	SetCrouchedHalfHeight(60.f);
