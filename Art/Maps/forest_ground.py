@@ -2,7 +2,7 @@
 
 import math
 
-HALF_X, HALF_Y = 2800, 2000  # the playable area
+HALF_X, HALF_Y = 3800, 2800  # the playable area
 
 
 def _hills(x, y):

@@ -94,10 +94,14 @@ class Graph:
         return self.node("LinearInterpolate", {"Alpha": self.node("PerInstanceRandom")}, const_a=low, const_b=high)
 
     def wind(self, strength):
+        """A slow sway that comes in gusts, with still moments in between. The gusts drift across the map."""
         sway = self.node("VertexColor")
+        place = self.node("ComponentMask", {"": self.node("WorldPosition")}, r=True)
+        when = self.node("Add", {"A": self.times(self.node("Time"), self.node("Constant", r=.05)), "B": self.times(place, self.node("Constant", r=-.0002))})
+        gust = self.node("Saturate", {"": self.node("Add", {"A": self.node("Sine", {"": when}), "B": self.node("Constant", r=.35)})})
         call = self.node("MaterialFunctionCall")
         call.set_material_function(unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions01/WorldPositionOffset/SimpleGrassWind"))
-        for pin, source in (("WindIntensity", (self.number("Wind", strength), "")), ("WindWeight", (sway, "R")), ("WindSpeed", (self.node("Constant", r=.5), "")),
+        for pin, source in (("WindIntensity", (self.times(self.number("Wind", strength), gust), "")), ("WindWeight", (sway, "R")), ("WindSpeed", (self.node("Constant", r=.12), "")),
                             ("AdditionalWPO", (self.node("Constant3Vector", constant=unreal.LinearColor(0, 0, 0, 0)), ""))):
             assert edit.connect_material_expressions(*source, call, pin), pin
         return call
@@ -139,11 +143,11 @@ def make_materials():
     leaf = g.sample("BC", "Leaves_BC")
     base = g.times(g.times((leaf, "RGB"), g.colour("Tint", 1, 1, 1)), g.times((g.node("VertexColor"), "G"), g.variation(.75, 1.15)))
     leaves = g.finish(BASE_COLOR=base, OPACITY_MASK=(leaf, "A"), SUBSURFACE_COLOR=g.times(base, g.number("Glow", .6)), ROUGHNESS=g.number("Roughness", .75),
-                      SPECULAR=g.node("Constant", r=.15), WORLD_POSITION_OFFSET=g.wind(6))
+                      SPECULAR=g.node("Constant", r=.15), WORLD_POSITION_OFFSET=g.wind(3))
     g = Graph("M_Grass", **foliage)
     tone = g.lerp(g.colour("Dry", .125, .145, .035), g.colour("Fresh", .06, .105, .018), g.node("PerInstanceRandom"))
     base = g.times(tone, (g.node("VertexColor"), "G"))
-    g.finish(BASE_COLOR=base, SUBSURFACE_COLOR=g.times(base, g.number("Glow", .7)), ROUGHNESS=g.node("Constant", r=.8), SPECULAR=g.node("Constant", r=.15), WORLD_POSITION_OFFSET=g.wind(8))
+    g.finish(BASE_COLOR=base, SUBSURFACE_COLOR=g.times(base, g.number("Glow", .7)), ROUGHNESS=g.node("Constant", r=.8), SPECULAR=g.node("Constant", r=.15), WORLD_POSITION_OFFSET=g.wind(4))
 
     def instance(name, parent, textures=None, tint=None, **numbers):
         made = asset("MI_" + name, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
@@ -310,25 +314,31 @@ class Level:
 def build_forest():
     random.seed(11)
     level = Level("Lvl_Forest", height)
-    level.starts([(-2600, -1550), (-2450, -950), (-2620, -300), (-2500, 350), (-2600, 1000), (-2400, 1600)],
-                 [(-900, 250), (200, 800), (350, -700), (1400, 250), (1500, -1000), (-200, -1500)])
+    # The layout below was drawn for a smaller map, so spread it out
+    wide, deep = HALF_X / 2800, HALF_Y / 2000
+    spread = lambda spots: [(x * wide, y * deep, *rest) for x, y, *rest in spots]
+    level.starts(spread([(-2600, -1550), (-2450, -950), (-2620, -300), (-2500, 350), (-2600, 1000), (-2400, 1600)]),
+                 spread([(-900, 250), (200, 800), (350, -700), (1400, 250), (1500, -1000), (-200, -1500)]))
 
     # Cover that stops bullets, on team 0's side. The big rocks break every line between the two ends
     for mesh, x, y, yaw, scale, radius in (
             ("Rock_A", -2050, -250, 80, 1.25, 260), ("Rock_B", -2000, 300, 95, 1.15, 290), ("Rock_B", -1900, -1040, 85, 1.15, 280), ("Rock_B", -1950, 960, 88, 1.1, 250),
             ("Rock_A", -1900, 1510, 90, 1.1, 250), ("Rock_A", -1980, -1410, 90, 1.15, 250),
             ("Rock_A", -1150, -560, 30, 1, 220), ("Rock_B", -1050, 850, 120, 1, 250), ("Rock_C", -1350, 150, 0, 1.1, 150), ("Rock_C", -900, -1450, 40, 1.15, 150),
-            ("Rock_B", -420, -950, 75, .9, 230), ("Rock_A", -380, 1500, 10, .85, 200), ("Rock_C", -560, 180, 200, .9, 130), ("Rock_C", -1500, 1700, 90, 1, 140),
+            ("Rock_B", -420, -950, 75, .9, 230), ("Rock_A", -380, 1500, 10, .85, 200),
             ("Log", -700, -130, 70, 1, 240), ("Log", -1450, -950, 15, 1, 240), ("Stump", -700, 560, 0, 1, 90), ("Stump", -1600, 700, 50, .9, 90), ("Stump", -250, -420, 90, 1, 90)):
-        level.put(mesh, x, y, yaw, scale, radius=radius)
+        if x < -1850:  # the rocks that hide the starts stay close to them
+            x, scale = x - 110, scale * 1.15
+        level.put(mesh, x * wide, y * deep, yaw, scale, radius=radius)
     level.put("Rock_A", 0, 0, 25, 1.3, radius=280, both=False)  # the landmark in the middle
 
     # Patches of tall grass deep enough to lie down in: centre and size
     patches = [(-1000, 420, 330, 260), (-1450, -520, 340, 260), (-520, -1330, 380, 240), (-820, 1320, 330, 300), (-150, 620, 260, 330), (-1700, 1000, 220, 220), (-2250, -700, 260, 200), (-1250, -1700, 420, 200)]
+    patches = [(x, y, a * 1.2, b * 1.2) for x, y, a, b in spread(patches)]
     patches += [(-x, -y, a, b) for x, y, a, b in patches]
     in_patch = lambda x, y, grow=1.0: any(((x - px) / (a * grow)) ** 2 + ((y - py) / (b * grow)) ** 2 < 1 for px, py, a, b in patches)
-    for i in range(-35, 36):
-        for j in range(-25, 26):
+    for i in range(-48, 49):
+        for j in range(-35, 36):
             x, y = i * 78 + random.uniform(-25, 25), j * 78 + random.uniform(-25, 25)
             if in_patch(x, y, random.uniform(.9, 1.05)) and level.free(x, y, -120):
                 level.put("GrassTall", x, y, random.uniform(0, 360), random.uniform(.9, 1.08), both=False)
@@ -340,30 +350,30 @@ def build_forest():
         level.put(kind + "_Trunk", x, y, yaw, scale, radius=radius, both=both)
         level.put(kind + "_Leaves", x, y, yaw, scale, both=both)
     placed = 0
-    for _ in range(4000):
+    for _ in range(8000):
         x, y = random.uniform(-HALF_X, -40), random.uniform(-HALF_Y, HALF_Y)
-        if placed < 25 and level.free(x, y, 170):
+        if placed < 46 and level.free(x, y, 170):
             tree(x, y, 230, True)
             placed += 1
-    for _ in range(5000):
-        x, y = random.uniform(-6200, 6200), random.uniform(-5400, 5400)
+    for _ in range(7500):
+        x, y = random.uniform(-HALF_X - 3400, HALF_X + 3400), random.uniform(-HALF_Y - 3400, HALF_Y + 3400)
         outside = max(abs(x) - HALF_X, abs(y) - HALF_Y)
         if outside > 120 and level.free(x, y, 130 + outside * .03):
             tree(x, y, 130, False)
 
     # Undergrowth: bushes along the edge and here and there inside, ferns, small stones and short grass
-    for _ in range(260):
+    for _ in range(360):
         along = random.uniform(0, 1)
         side = random.choice((-1, 1))
         x, y = (random.uniform(-HALF_X, HALF_X), side * (HALF_Y + random.uniform(60, 420))) if along < .58 else (side * (HALF_X + random.uniform(60, 420)), random.uniform(-HALF_Y, HALF_Y))
         level.put("Bush_A", x, y, random.uniform(0, 360), random.uniform(.9, 1.5), both=False)
-    for mesh, count, room, low, high in (("Bush_A", 16, 60, .8, 1.1), ("Fern", 130, 10, .7, 1.25), ("Rock_D", 45, 25, .5, 1.1)):
+    for mesh, count, room, low, high in (("Bush_A", 30, 60, .8, 1.1), ("Fern", 240, 10, .7, 1.25), ("Rock_D", 40, 25, .5, 1.1)):
         for _ in range(count):
             x, y = random.uniform(-HALF_X, 0), random.uniform(-HALF_Y, HALF_Y)
             if level.free(x, y, room - 130) if mesh != "Bush_A" else level.free(x, y, room):
                 level.put(mesh, x, y, random.uniform(0, 360), random.uniform(low, high))
-    for i in range(-36, 37):
-        for j in range(-28, 29):
+    for i in range(-46, 47):
+        for j in range(-36, 37):
             x, y = i * 92 + random.uniform(-40, 40), j * 92 + random.uniform(-40, 40)
             if math.sin(x / 300) + math.cos(y / 260 + 1) + random.uniform(-.8, .8) > -.35 and not in_patch(x, y, .8):
                 level.put("GrassShort", x, y, random.uniform(0, 360), random.uniform(.7, 1.3), both=False)

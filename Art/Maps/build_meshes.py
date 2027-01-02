@@ -276,7 +276,7 @@ def stump(name):
 
 def ground(name):
     piece = Piece(name, "Ground")
-    step, count = 100, 75
+    step, count = 100, 85
     # Unreal flips Y on import
     grid = {(i, j): piece.bm.verts.new((i * step, j * step, height(i * step, -j * step))) for i in range(-count, count + 1) for j in range(-count, count + 1)}
     for i in range(-count, count):
