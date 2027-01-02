@@ -112,20 +112,23 @@ AActor* AUplinkGameMode::ChoosePlayerStart_Implementation(AController* Player)
 	{
 		return Super::ChoosePlayerStart_Implementation(Player);
 	}
-	Starts.Sort([](const APlayerStart& A, const APlayerStart& B) { return A.GetFName().LexicalLess(B.GetFName()); });
 
-	// Each teammate gets their own start
-	int32 Index = 0;
-	for (const APlayerState* Other : GameState->PlayerArray)
+	// A random one that no teammate is standing on
+	TArray<APlayerStart*> Free = Starts.FilterByPredicate([this](const APlayerStart* Start)
 	{
-		if (Other == PlayerState)
+		for (TActorIterator<AUplinkCharacter> It(GetWorld()); It; ++It)
 		{
-			break;
+			if (FVector::DistSquared(It->GetActorLocation(), Start->GetActorLocation()) < FMath::Square(150.f))
+			{
+				return false;
+			}
 		}
-		const AUplinkPlayerState* Mate = Cast<AUplinkPlayerState>(Other);
-		Index += Mate && Mate->Team == Team ? 1 : 0;
-	}
-	return Starts[Index % Starts.Num()];
+		return true;
+	});
+	const TArray<APlayerStart*>& Choices = Free.IsEmpty() ? Starts : Free;
+	APlayerStart* Start = Choices[FMath::RandHelper(Choices.Num())];
+	UE_LOG(LogLastUplink, Verbose, TEXT("Team %d starts at %s"), Team, *Start->GetActorLocation().ToCompactString());
+	return Start;
 }
 
 void AUplinkGameMode::SetPlayerDefaults(APawn* PlayerPawn)
