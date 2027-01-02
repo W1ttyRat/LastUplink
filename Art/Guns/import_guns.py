@@ -102,6 +102,42 @@ EXTRAS2 = {
         "Magazine_Extended": dict(display_name="Extended", magazine_scale=4 / 3, reload_time_scale=1.25),
     },
 }
+# And the fourth. A handguard with a foregrip replaces the whole handguard, as only the rifle and the pistol have a mount under the barrel
+EXTRAS3 = {
+    "Rifle": {
+        "Optic_Holo": dict(display_name="Holographic sight", optic=True, sight_offset=(0, 2, 4.2), eye_relief=18, hip_spread_scale=0.9, aim_time_scale=1.2),
+        "Optic_Prism": dict(display_name="Prism scope", optic=True, sight_offset=(0, -6, 4.2), eye_relief=10, scope_fov=45, aim_time_scale=1.15),
+        "Underbarrel_Stubby": dict(display_name="Stubby foregrip", hip_spread_scale=0.8, aim_time_scale=1.1),
+        "Stock_Wire": dict(display_name="Wire stock", aim_time_scale=0.8, recoil_scale=1.2),
+    },
+    "Pistol": {
+        "Grip_Target": dict(display_name="Target grip", recoil_scale=0.85, aim_time_scale=1.15),
+    },
+    "Shotgun": {
+        "Optic_Holo": dict(display_name="Holographic sight", optic=True, sight_offset=(0, 3, 3.7), eye_relief=18, hip_spread_scale=0.9, aim_time_scale=1.2),
+        "Handguard_Grip": dict(display_name="Pump with grip", recoil_scale=0.8, aim_time_scale=1.15, cycle_offset=(0, -7.5, 0)),
+        "Muzzle_Brake": dict(display_name="Muzzle brake", recoil_scale=0.7, pellet_spread_scale=1.15),
+    },
+    "Sniper": {
+        "Optic_Long": dict(display_name="Long scope", optic=True, sight_offset=(0, -14.5, 3.6), eye_relief=10, scope_fov=10, range_scale=1.2, aim_time_scale=1.25),
+        "Stock_Light": dict(display_name="Light chassis", aim_time_scale=0.8, recoil_scale=1.25),
+    },
+    "Smg": {
+        "Optic_Holo": dict(display_name="Holographic sight", optic=True, sight_offset=(0, 3, 3.7), eye_relief=18, hip_spread_scale=0.9, aim_time_scale=1.2),
+        "Optic_Tube": dict(display_name="Tube sight", optic=True, sight_offset=(0, 1.4, 3.6), eye_relief=18, aim_time_scale=0.95, hip_spread_scale=1.15),
+        "Handguard_Vertical": dict(display_name="Vertical foregrip", recoil_scale=0.85, aim_time_scale=1.15),
+        "Muzzle_Compensator": dict(display_name="Compensator", recoil_scale=0.8, hip_spread_scale=1.25),
+        "Magazine_Drum": dict(display_name="Drum", magazine_scale=5 / 3, reload_time_scale=1.5, aim_time_scale=1.2),
+        "Grip_Slim": dict(display_name="Slim grip", aim_time_scale=0.8, recoil_scale=1.1),
+    },
+    "Marksman": {
+        "Optic_Prism": dict(display_name="Prism scope", optic=True, sight_offset=(0, -5, 2.8), eye_relief=10, scope_fov=40, aim_time_scale=0.85, range_scale=0.9),
+        "Optic_Long": dict(display_name="Long scope", optic=True, sight_offset=(0, -12, 3.5), eye_relief=10, scope_fov=15, range_scale=1.15, aim_time_scale=1.25),
+        "Handguard_Angled": dict(display_name="Angled foregrip", aim_time_scale=0.85, recoil_scale=1.1),
+        "Grip_Target": dict(display_name="Target grip", hip_spread_scale=0.8, aim_time_scale=1.15),
+        "Stock_Light": dict(display_name="Light stock", aim_time_scale=0.8, recoil_scale=1.2),
+    },
+}
 STATS = ("damage", "head_multiplier", "pellets", "pellet_spread", "fire_rate", "automatic", "magazine_size", "reload_seconds", "falloff_start", "falloff_end", "min_damage_scale",
          "hip_spread", "aim_spread", "move_spread", "bloom_per_shot", "bloom_max", "bloom_recovery", "recoil_pitch", "recoil_yaw", "aim_seconds")
 
@@ -128,7 +164,7 @@ def import_texture(gun, kind):
     return texture
 
 
-ONLY = sys.argv[1:] or [*GUNS, "Parts", "Extras", "Extras2"]
+ONLY = sys.argv[1:] or [*GUNS, "Parts", "Extras", "Extras2", "Extras3"]
 textures = {name: {kind: import_texture(name, kind) for kind in TEXTURES} for name in ONLY}
 
 
@@ -253,7 +289,7 @@ for gun in [name for name in ONLY if name in GUNS]:
         sight_offset=unreal.Vector(*values["sight_offset"]), eye_relief=values["eye_relief"], hip_offset=unreal.Vector(*values["hip_offset"])))
     assets.save_loaded_asset(data)
 
-sets = {"Parts": OPTIONS, "Extras": EXTRAS, "Extras2": EXTRAS2}
+sets = {"Parts": OPTIONS, "Extras": EXTRAS, "Extras2": EXTRAS2, "Extras3": EXTRAS3}
 if any(name in ONLY for name in sets):
     materials = {name: make_instance(name) for name in sets if name in ONLY}
     for gun in GUNS:
