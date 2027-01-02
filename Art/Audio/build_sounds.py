@@ -1,6 +1,10 @@
-# Synthesises the combat feedback, step and gun sounds as WAV files next to this script. Run with: python build_sounds.py (needs numpy)
+# Cuts and mixes the game's sounds from the CC0 recordings listed in SOUNDS.md, as WAV files next to this script.
+# Run with: python build_sounds.py <folder with the extracted downloads> (needs numpy and ffmpeg)
 
+import glob
 import os
+import subprocess
+import sys
 import wave
 import numpy as np
 
@@ -9,28 +13,65 @@ RATE = 48000
 rng = np.random.default_rng(7)  # same files every time
 
 
-def clock(seconds):
-    return np.arange(int(RATE * seconds)) / RATE
-
-
-def noise(t, low, high):
-    """Noise with only the frequencies between low and high"""
-    spectrum = np.fft.rfft(rng.standard_normal(len(t)))
-    freq = np.fft.rfftfreq(len(t), 1 / RATE)
-    spectrum *= 1 / (1 + (freq / high) ** 4) * (1 - 1 / (1 + (freq / low) ** 4))
-    sound = np.fft.irfft(spectrum, len(t))
+def cut(name, start, seconds, hum=False, speed=1.0):
+    """Left channel of a part of a recording, at full level, with short fades. hum takes out a tone in the recording, speed below 1 makes it deeper"""
+    found = glob.glob(f"{glob.escape(sys.argv[1])}/**/{name}", recursive=True)
+    assert len(found) == 1, f"{name}: found {len(found)} files"
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", found[0], "-af", "pan=mono|c0=c0", "-ar", str(RATE), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    sound = np.frombuffer(raw, "<f4")[int(start * RATE):int((start + seconds) * RATE)].astype(float)
+    assert len(sound) > 0, f"{name}: nothing at {start} s"
+    spectrum = np.fft.rfft(sound)
+    freq = np.fft.rfftfreq(len(sound), 1 / RATE)
+    spectrum[freq < 30] = 0
+    if hum:
+        spectrum[(freq > 750) & (freq < 1050)] *= 0.05
+    sound = np.fft.irfft(spectrum, len(sound))
+    sound = np.interp(np.arange(0, len(sound), speed), np.arange(len(sound)), sound)
+    fade = RATE // 500
+    sound[:fade] *= np.linspace(0, 1, fade)
+    tail = len(sound) // 3
+    sound[-tail:] *= np.linspace(1, 0, tail) ** 2
     return sound / np.abs(sound).max()
 
 
-def sweep(t, start, end, speed):
-    """Sine that falls from start to end Hz"""
-    return np.sin(2 * np.pi * np.cumsum(end + (start - end) * np.exp(-t * speed)) / RATE)
+def trim(sound):
+    """Starts a sound 2 ms before it is first heard"""
+    return sound[max(np.argmax(np.abs(sound) > 0.1) - RATE // 500, 0):]
 
 
-def save(name, sound, peak):
-    fade = min(len(sound), RATE // 200)
-    sound[-fade:] *= np.linspace(1, 0, fade)
-    sound = sound / np.abs(sound).max() * peak
+def mix(*layers):
+    """Adds (sound, seconds, level) layers together"""
+    total = np.zeros(max(int(at * RATE) + len(sound) for sound, at, _ in layers))
+    for sound, at, level in layers:
+        total[int(at * RATE):][:len(sound)] += sound * level
+    return total
+
+
+def shot(sound, boom):
+    """Gunshot with its first moment pressed for punch, its echo held back, and a low thump of boom Hz that the recordings lack"""
+    t = np.arange(len(sound)) / RATE
+    press = 1 + 7 * np.exp(-(t / 0.07) ** 2)
+    thump = np.sin(2 * np.pi * np.cumsum(boom * (1 + 1.5 * np.exp(-t * 30))) / RATE) * np.exp(-t * 18)
+    return np.tanh(sound * press + 0.9 * thump)
+
+
+def tick(pitch, ring, seconds=0.35):
+    """Short synthetic ping that cuts through the gunshots"""
+    t = np.arange(int(RATE * seconds)) / RATE
+    click = rng.standard_normal(len(t)) * np.exp(-t * 400) * 0.4
+    return (np.sin(2 * np.pi * pitch * t) + 0.35 * np.sin(2 * np.pi * pitch * 2.76 * t) * np.exp(-t * ring)) * np.exp(-t * ring) * np.linspace(1, 0, len(t)) + click
+
+
+def save(name, sound, loudness):
+    """loudness is the loudest 50 ms in dB. Peaks that would clip are squashed until the sound is that loud"""
+    window = RATE // 20
+    for drive in np.geomspace(0.1, 30, 60):
+        pressed = np.tanh(sound / np.abs(sound).max() * drive)
+        pressed *= 0.95 / np.abs(pressed).max()
+        level = 10 * np.log10(np.convolve(pressed ** 2, np.ones(window) / window).max())
+        if level >= loudness:
+            break
+    sound = pressed * 10 ** (min(loudness - level, 0) / 20)
     with wave.open(f"{HERE}/{name}.wav", "wb") as file:
         file.setnchannels(1)
         file.setsampwidth(2)
@@ -38,48 +79,30 @@ def save(name, sound, peak):
         file.writeframes((sound * 32767).astype("<i2").tobytes())
 
 
-t = clock(0.07)
-save("S_Hit", np.sin(2 * np.pi * 1900 * t) * np.exp(-t * 70) + 0.5 * noise(t, 2000, 7000) * np.exp(-t * 160), 0.45)
-
-t = clock(0.32)
-second = np.clip(t - 0.07, 0, None)
-save("S_Kill", np.sin(2 * np.pi * 1250 * t) * np.exp(-t * 30) + (t > 0.07) * np.sin(2 * np.pi * 1870 * second) * np.exp(-second * 16), 0.5)
-
-t = clock(0.22)
-save("S_Hurt", sweep(t, 190, 70, 25) * np.exp(-t * 20) + 0.6 * noise(t, 150, 1400) * np.exp(-t * 45), 0.7)
-
-for number in range(1, 4):
-    t = clock(0.16)
-    heel = sweep(t, 150 + 12 * number, 65, 50) * np.exp(-t * 45)
-    scuff = noise(t, 300, 2600) * np.exp(-((t - 0.022) / 0.018) ** 2)
-    save(f"S_Step_{number}", heel + 0.55 * scuff, 0.7)
-
-
-def shot(t, boom, crack, body, tail):
-    """Gunshot: a deep thump, a sharp crack and a rumble that dies away"""
-    thump = sweep(t, boom * 3.2, boom, 28) * np.exp(-t * 11)
-    sharp = noise(t, crack, 11000) * np.exp(-t * 75)
-    rumble = noise(t, 70, body) * np.exp(-t * 16)
-    echo = noise(t, 120, 900) * np.exp(-t * tail) * (1 - np.exp(-t * 40))
-    return np.tanh(2.2 * (thump + 0.9 * sharp + 0.9 * rumble + 0.28 * echo))
-
-
-def clack(t, at, pitch, level):
-    """Metal parts meeting at a moment"""
-    after = np.clip(t - at, 0, None)
-    ring = sum(np.sin(2 * np.pi * pitch * k * after) / k for k in (1, 1.47, 2.09)) * np.exp(-after * 75)
-    return level * (t > at) * (ring + 1.3 * noise(t, 700, 6500) * np.exp(-after * 95))
-
-
-def slide(t, start, end, level):
-    """Metal sliding on metal"""
-    return level * noise(t, 1500, 5200) * np.exp(-((t - (start + end) / 2) / ((end - start) / 2.5)) ** 4)
-
+# Gunshots, all recorded close to the gun
+save("S_Rifle", shot(trim(cut("D_32P.wav", 0.65, 1.2)), 65), -4)
+save("S_Pistol", shot(trim(cut("X_39P.wav", 1.36, 1.0)), 90), -5)
 
 # The pump and bolt are heard when AUplinkCharacter::UpdateCycling moves them. The times are parts of the time between two shots
-t, beat = clock(1.15), 1 / 1.1
-save("S_Shotgun", shot(t, 48, 900, 1500, 5.5) + slide(t, 0.32 * beat, 0.48 * beat, 0.07) + clack(t, 0.47 * beat, 820, 0.13)
-     + slide(t, 0.55 * beat, 0.75 * beat, 0.07) + clack(t, 0.74 * beat, 1050, 0.17), 0.95)
-t, beat = clock(1.6), 1 / 0.8
-save("S_Sniper", shot(t, 62, 2200, 2600, 3.2) + clack(t, 0.3 * beat, 1700, 0.07) + slide(t, 0.32 * beat, 0.48 * beat, 0.045) + clack(t, 0.47 * beat, 1250, 0.09)
-     + slide(t, 0.55 * beat, 0.75 * beat, 0.045) + clack(t, 0.74 * beat, 1400, 0.1) + clack(t, 0.86 * beat, 1900, 0.09), 0.95)
+beat = 1 / 1.1
+save("S_Shotgun", mix((shot(trim(cut("O_21P.wav", 0.38, 1.6)), 48), 0, 1), (cut("Rack.mp3", 0.6, 0.19), 0.32 * beat - 0.02, 0.15),
+                      (cut("Rack.mp3", 0.79, 0.3), 0.55 * beat, 0.17)), -3.5)
+beat = 1 / 0.8
+save("S_Sniper", mix((shot(trim(cut("M_21P.wav", 0.98, 2.2)), 55), 0, 1), (cut("reload.wav", 0.07, 0.15, True, 0.8), 0.2 * beat, 0.07),
+                     (cut("reload.wav", 1.01, 0.165, True, 0.8), 0.48 * beat - 0.19, 0.12), (cut("reload.wav", 1.175, 0.3, True, 0.8), 0.75 * beat - 0.04, 0.15),
+                     (cut("reload.wav", 0.63, 0.25, True, 0.8), 0.87 * beat - 0.04, 0.1)), -3.5)
+
+# Reload sounds, played by AUplinkCharacter::UpdateReloadView
+save("S_MagazineOut", mix((trim(cut("reload.wav", 0.07, 0.15, hum=True)), 0, 0.6), (cut("assaultriflereload1_0.wav", 0.13, 0.32), 0.03, 1)), -17)
+save("S_MagazineIn", trim(cut("reload.wav", 0.57, 0.35, hum=True)), -16)
+save("S_Shell", trim(cut("Subsequent Shells.mp3", 1.02, 0.35)), -20)
+save("S_Rack", trim(cut("reload.wav", 1.02, 0.45, hum=True)), -16)
+
+# Combat feedback: a recorded punch with a ping on top
+save("S_Hit", mix((trim(cut("hit10.mp3.flac", 0, 0.3)), 0, 0.8), (tick(2100, 60, 0.15), 0, 0.5)), -11)
+save("S_Headshot", mix((trim(cut("hit11.mp3.flac", 0.1, 0.35)), 0, 0.8), (tick(2900, 16), 0, 0.6)), -10)
+save("S_Kill", mix((trim(cut("hit23.mp3.flac", 0, 0.5)), 0, 0.9), (tick(1250, 30), 0, 0.4), (tick(1870, 15), 0.08, 0.6)), -10)
+save("S_Hurt", trim(cut("hit30.mp3.flac", 0, 0.5)), -11)
+
+for number in range(1, 4):
+    save(f"S_Step_{number}", trim(cut(f"Fantozzi-SandL{number}.flac", 0, 0.45)), -13)
