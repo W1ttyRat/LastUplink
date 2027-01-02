@@ -16,6 +16,12 @@ int32 UplinkRules::WinnerOnTimeout(int32 AliveA, float HealthA, int32 AliveB, fl
 	return Draw;
 }
 
+bool UplinkRules::IsHuntScan(float SecondsLeft)
+{
+	// The first two seconds of every ten
+	return SecondsLeft < HuntScanSeconds && FMath::Fmod(SecondsLeft, 10.f) >= 8.f;
+}
+
 bool UplinkRules::IsEliminated(int32 AliveA, int32 AliveB, int32& OutWinner)
 {
 	OutWinner = AliveA > 0 ? 0 : (AliveB > 0 ? 1 : Draw);

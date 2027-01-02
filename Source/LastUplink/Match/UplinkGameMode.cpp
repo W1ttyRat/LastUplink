@@ -26,6 +26,11 @@ void AUplinkGameMode::InitGame(const FString& MapName, const FString& Options, F
 	Super::InitGame(MapName, Options, ErrorMessage);
 
 	TeamSize = FMath::Clamp(UGameplayStatics::GetIntOption(Options, TEXT("TeamSize"), 1), 1, 2);
+	bHunt = UGameplayStatics::GetIntOption(Options, TEXT("Hunt"), 0) != 0;
+	if (bHunt)
+	{
+		TeamSize = 1;
+	}
 
 	bPractice = UGameplayStatics::GetIntOption(Options, TEXT("Practice"), 0) != 0;
 
@@ -39,6 +44,7 @@ void AUplinkGameMode::InitGameState()
 	Super::InitGameState();
 	State()->TeamSize = TeamSize;
 	State()->bPractice = bPractice;
+	State()->bHunt = bHunt;
 }
 
 void AUplinkGameMode::OnPostLogin(AController* NewPlayer)
@@ -94,11 +100,17 @@ void AUplinkGameMode::Logout(AController* Exiting)
 	}
 }
 
+bool AUplinkGameMode::IsFairHunt(const UWorld* World, const FVector& A, const FVector& B)
+{
+	const FVector Eye(0.f, 0.f, 78.f);
+	return FVector::DistSquared(A, B) >= FMath::Square(UplinkRules::HuntMinDistance) && World->LineTraceTestByChannel(A + Eye, B + Eye, ECC_Visibility);
+}
+
 AActor* AUplinkGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
 	const AUplinkPlayerState* PlayerState = Player->GetPlayerState<AUplinkPlayerState>();
 	const int32 Team = PlayerState ? PlayerState->Team : 0;
-	const FName Tag = Team == 0 ? FName("Team0") : FName("Team1");
+	const FName Tag = bHunt ? FName("Hunt") : Team == 0 ? FName("Team0") : FName("Team1");
 
 	TArray<APlayerStart*> Starts;
 	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
@@ -113,12 +125,13 @@ AActor* AUplinkGameMode::ChoosePlayerStart_Implementation(AController* Player)
 		return Super::ChoosePlayerStart_Implementation(Player);
 	}
 
-	// A random one that no teammate is standing on
+	// A random one that no teammate is standing on, or in a hunt one that suits where the enemy is
 	TArray<APlayerStart*> Free = Starts.FilterByPredicate([this](const APlayerStart* Start)
 	{
 		for (TActorIterator<AUplinkCharacter> It(GetWorld()); It; ++It)
 		{
-			if (FVector::DistSquared(It->GetActorLocation(), Start->GetActorLocation()) < FMath::Square(150.f))
+			if (bHunt ? !IsFairHunt(GetWorld(), It->GetActorLocation(), Start->GetActorLocation())
+				: FVector::DistSquared(It->GetActorLocation(), Start->GetActorLocation()) < FMath::Square(150.f))
 			{
 				return false;
 			}
@@ -143,7 +156,7 @@ void AUplinkGameMode::SetPlayerDefaults(APawn* PlayerPawn)
 	}
 	const bool bDealt = State()->Gear[PlayerState->Team] >= 1 && !MainGuns.IsEmpty();
 	PlayerState->Deal = bDealt ? EUplinkDeal::Dealt : EUplinkDeal::None;
-	PlayerState->MainGun = bDealt ? FMath::RandHelper(MainGuns.Num()) : INDEX_NONE;
+	PlayerState->MainGun = bDealt ? FMath::RandHelper(MainGuns.Num()) : bHunt ? MainGuns.IndexOfByKey(HuntGun) : INDEX_NONE;
 	Equip(Character);
 }
 
@@ -272,7 +285,7 @@ void AUplinkGameMode::OnPhaseExpired()
 	switch (State()->Phase)
 	{
 	case EUplinkPhase::Freeze:
-		SetPhase(EUplinkPhase::Playing, UplinkRules::RoundSeconds);
+		SetPhase(EUplinkPhase::Playing, bHunt ? UplinkRules::HuntRoundSeconds : UplinkRules::RoundSeconds);
 		// Someone may have left during the freeze
 		CheckElimination();
 		break;
@@ -387,12 +400,12 @@ void AUplinkGameMode::EndRound(int32 Winner)
 	GS->LastWinner = Winner;
 	for (int32 Team = 0; Team < 2; ++Team)
 	{
-		GS->Gear[Team] = UplinkRules::NextGear(GS->Gear[Team], Team, Winner);
+		GS->Gear[Team] = bHunt ? 0 : UplinkRules::NextGear(GS->Gear[Team], Team, Winner);
 		GS->Scores[Team] += Team == Winner ? 1 : 0;
 	}
 	UE_LOG(LogLastUplink, Log, TEXT("Round %d won by %d, score %d-%d"), GS->Round, Winner, GS->Scores[0], GS->Scores[1]);
 
-	const bool bMatchOver = FMath::Max(GS->Scores[0], GS->Scores[1]) >= UplinkRules::RoundsToWin;
+	const bool bMatchOver = FMath::Max(GS->Scores[0], GS->Scores[1]) >= GS->GetRoundsToWin();
 	if (bMatchOver)
 	{
 		UE_LOG(LogLastUplink, Log, TEXT("Match won by %d"), Winner);

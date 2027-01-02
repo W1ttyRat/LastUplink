@@ -3,11 +3,17 @@
 #include "UplinkGameState.h"
 #include "Net/UnrealNetwork.h"
 #include "UplinkPlayerState.h"
+#include "UplinkRules.h"
 #include "UplinkWeaponData.h"
 
 float AUplinkGameState::GetSecondsLeft() const
 {
 	return PhaseEndTime > 0.0 ? FMath::Max(0.0, PhaseEndTime - GetServerWorldTimeSeconds()) : 0.f;
+}
+
+int32 AUplinkGameState::GetRoundsToWin() const
+{
+	return bHunt ? UplinkRules::HuntRoundsToWin : UplinkRules::RoundsToWin;
 }
 
 void AUplinkGameState::MulticastKill_Implementation(const APlayerState* Killer, const APlayerState* Victim, const UUplinkWeaponData* Weapon, bool bHead)
@@ -33,6 +39,7 @@ void AUplinkGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AUplinkGameState, Phase);
 	DOREPLIFETIME(AUplinkGameState, PhaseEndTime);
 	DOREPLIFETIME(AUplinkGameState, TeamSize);
+	DOREPLIFETIME(AUplinkGameState, bHunt);
 	DOREPLIFETIME(AUplinkGameState, Round);
 	DOREPLIFETIME(AUplinkGameState, Scores);
 	DOREPLIFETIME(AUplinkGameState, Gear);

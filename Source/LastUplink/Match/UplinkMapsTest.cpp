@@ -10,6 +10,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "Tests/AutomationCommon.h"
 #include "UplinkCharacter.h"
+#include "UplinkGameMode.h"
 #include "UplinkMenu.h"
 
 IMPLEMENT_COMPLEX_AUTOMATION_TEST(FUplinkMapsTest, "LastUplink.Maps", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
@@ -43,18 +44,24 @@ bool FUplinkMapsTest::RunTest(const FString& Map)
 			Query.AddIgnoredActor(*It);
 		}
 		TArray<const APlayerStart*> Starts[2];
+		TArray<FVector> Hunt;
 		int32 Targets = 0;
 		for (TActorIterator<APlayerStart> It(World); It; ++It)
 		{
 			const FString Tag = It->PlayerStartTag.ToString();
 			const FVector At = It->GetActorLocation();
+			const FString Name = Tag + " start at " + At.ToCompactString();
 			FHitResult Ground;
 			World->LineTraceSingleByChannel(Ground, At, At - FVector(0.f, 0.f, 200.f), ECC_Pawn, Query);
-			TestTrue(It->GetName() + " stands on the ground", Ground.bBlockingHit && FMath::IsNearlyEqual(Ground.Distance, 100.f, 10.f));
-			TestFalse(It->GetName() + " has room to stand", World->OverlapBlockingTestByChannel(At + FVector(0.f, 0.f, 15.f), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(36.f, 96.f), Query));
+			TestTrue(Name + " stands on the ground, not on " + GetNameSafe(Ground.GetActor()), Ground.bBlockingHit && FMath::IsNearlyEqual(Ground.Distance, 100.f, 10.f));
+			TestFalse(Name + " has room to stand", World->OverlapBlockingTestByChannel(At + FVector(0.f, 0.f, 15.f), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(36.f, 96.f), Query));
 			if (Tag == TEXT("Target"))
 			{
 				++Targets;
+			}
+			else if (Tag == TEXT("Hunt"))
+			{
+				Hunt.Add(At);
 			}
 			else
 			{
@@ -63,6 +70,16 @@ bool FUplinkMapsTest::RunTest(const FString& Map)
 		}
 		TestTrue("Practice targets", Targets > 0);
 		TestTrue("At least four starts on each side", FMath::Min(Starts[0].Num(), Starts[1].Num()) >= 4);
+
+		if (World->GetMapName().EndsWith(TEXT("Forest")))
+		{
+			TestTrue("Plenty of hunt starts", Hunt.Num() >= 30);
+		}
+		for (const FVector& A : Hunt)
+		{
+			const int32 Partners = Hunt.FilterByPredicate([World, &A](const FVector& B) { return AUplinkGameMode::IsFairHunt(World, A, B); }).Num();
+			TestTrue(FString::Printf(TEXT("%s has fair places for the other hunter (%d)"), *A.ToCompactString(), Partners), Partners >= 5);
+		}
 
 		const FVector Eye(0.f, 0.f, 78.f);
 		for (const APlayerStart* A : Starts[0])

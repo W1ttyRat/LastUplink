@@ -69,6 +69,7 @@ void AUplinkHUD::DrawHUD()
 	}
 	DrawMatch(*GS, PS->Team);
 	DrawTeammates(PS->Team);
+	DrawHuntScan(*GS, PS->Team);
 	DrawKillFeed(*GS, PS->Team);
 
 	if (GS->Phase == EUplinkPhase::Freeze)
@@ -138,7 +139,7 @@ void AUplinkHUD::DrawMatch(const AUplinkGameState& GS, int32 MyTeam)
 		GS.Phase == EUplinkPhase::Playing && Seconds <= 10 ? Bad : Text);
 	// One pip per round needed to win
 	const float Middle = Canvas->SizeX * 0.5f / Unit;
-	for (int32 Pip = 0; Pip < UplinkRules::RoundsToWin; ++Pip)
+	for (int32 Pip = 0; Pip < GS.GetRoundsToWin(); ++Pip)
 	{
 		Bar(Middle - 158.f + Pip * 14.f, 84.f, 10.f, 5.f, Pip < GS.Scores[MyTeam], Good);
 		Bar(Middle + 148.f - Pip * 14.f, 84.f, 10.f, 5.f, Pip < GS.Scores[Enemy], Bad);
@@ -154,6 +155,13 @@ void AUplinkHUD::DrawMatch(const AUplinkGameState& GS, int32 MyTeam)
 	{
 	case EUplinkPhase::Freeze:
 		Centred(FString::Printf(TEXT("ROUND %d"), GS.Round), 0.f, 250.f, 64.f, Text);
+		if (GS.bHunt)
+		{
+			Centred(TEXT("GHILLIE HUNT"), 0.f, 330.f, 28.f, Good);
+			Centred(TEXT("Find the other sniper before they find you"), 0.f, 368.f, 28.f, Text);
+			Centred(FString::Printf(TEXT("First to %d. In the last minute, scans show you both."), GS.GetRoundsToWin()), 0.f, 420.f, 24.f, Dim);
+			break;
+		}
 		Centred(FString::Printf(TEXT("YOUR GEAR: %s"), GearNames[GS.Gear[MyTeam]]), 0.f, 330.f, 28.f, Good);
 		Centred(FString::Printf(TEXT("ENEMY GEAR: %s"), GearNames[GS.Gear[Enemy]]), 0.f, 368.f, 28.f, Bad);
 		if (GS.Round <= 1)
@@ -170,7 +178,10 @@ void AUplinkHUD::DrawMatch(const AUplinkGameState& GS, int32 MyTeam)
 		else
 		{
 			Centred(bWon ? TEXT("ROUND WON") : TEXT("ROUND LOST"), 0.f, 250.f, 64.f, bWon ? Good : Bad);
-			Centred(FString::Printf(TEXT("NEXT GEAR: %s"), GearNames[GS.Gear[MyTeam]]), 0.f, 330.f, 28.f, Text);
+			if (!GS.bHunt)
+			{
+				Centred(FString::Printf(TEXT("NEXT GEAR: %s"), GearNames[GS.Gear[MyTeam]]), 0.f, 330.f, 28.f, Text);
+			}
 		}
 		break;
 
@@ -275,6 +286,29 @@ void AUplinkHUD::DrawTeammates(int32 MyTeam)
 		if (Screen.Z > 0.f)
 		{
 			Centred(ShortName(It->GetPlayerState()), (Screen.X - Canvas->SizeX * 0.5f) / Unit, Screen.Y / Unit - 22.f, 20.f, Good);
+		}
+	}
+}
+
+void AUplinkHUD::DrawHuntScan(const AUplinkGameState& GS, int32 MyTeam)
+{
+	const APawn* Me = PlayerOwner->GetPawn();
+	if (!GS.bHunt || !Me || GS.Phase != EUplinkPhase::Playing || !UplinkRules::IsHuntScan(GS.GetSecondsLeft()))
+	{
+		return;
+	}
+	for (TActorIterator<AUplinkCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsAlive() || It->GetTeam() == MyTeam)
+		{
+			continue;
+		}
+		// The text at the top tells players to look around when the mark is behind them
+		Centred(FString::Printf(TEXT("SCAN: ENEMY %d M AWAY"), FMath::RoundToInt32(FVector::Dist(Me->GetActorLocation(), It->GetActorLocation()) / 100.f)), 0.f, 130.f, 30.f, Bad);
+		const FVector Screen = Project(It->GetActorLocation());
+		if (Screen.Z > 0.f)
+		{
+			Centred(TEXT("[   ]"), (Screen.X - Canvas->SizeX * 0.5f) / Unit, Screen.Y / Unit - 20.f, 36.f, Bad);
 		}
 	}
 }

@@ -306,5 +306,7 @@ if any(name in ONLY for name in sets):
 
 # The guns that can be dealt from gear level 1
 blueprint = unreal.load_asset("/Game/Uplink/Blueprints/BP_UplinkGameMode")
-unreal.get_default_object(blueprint.generated_class()).set_editor_property("main_guns", [unreal.load_asset(f"{DEST}/DA_{gun}") for gun in ("Smg", "Shotgun", "Marksman", "Sniper", "Rifle")])
+defaults = unreal.get_default_object(blueprint.generated_class())
+defaults.set_editor_property("main_guns", [unreal.load_asset(f"{DEST}/DA_{gun}") for gun in ("Smg", "Shotgun", "Marksman", "Sniper", "Rifle")])
+defaults.set_editor_property("hunt_gun", unreal.load_asset(f"{DEST}/DA_Sniper"))
 assets.save_loaded_asset(blueprint, False)

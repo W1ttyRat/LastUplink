@@ -153,11 +153,12 @@ void UUplinkGameInstance::LeaveLobby()
 	}
 }
 
-void UUplinkGameInstance::HostOnSteam(int32 TeamSize)
+void UUplinkGameInstance::HostOnSteam(int32 TeamSize, bool bHunt)
 {
-	AfterLeavingLobby([this, TeamSize]()
+	AfterLeavingLobby([this, TeamSize, bHunt]()
 	{
 		HostTeamSize = TeamSize;
+		bHostHunt = bHunt;
 		FOnlineSessionSettings Settings;
 		Settings.NumPublicConnections = TeamSize * 2;
 		Settings.bShouldAdvertise = true;
@@ -183,7 +184,7 @@ void UUplinkGameInstance::OnLobbyCreated(FName, bool bSuccess)
 	else if (IsInSteamLobby())
 	{
 		SetNetDriver(SteamDriver);
-		LoadArena(FString::Printf(TEXT("listen?TeamSize=%d"), HostTeamSize));
+		LoadArena(FString::Printf(TEXT("listen?TeamSize=%d?Hunt=%d"), HostTeamSize, bHostHunt ? 1 : 0));
 	}
 }
 

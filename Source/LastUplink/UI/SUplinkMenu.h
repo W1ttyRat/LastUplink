@@ -50,6 +50,8 @@ private:
 	UUplinkGameInstance* GetInstance() const;
 	FReply OpenArena(FString Options);
 	FReply HostOnSteam(int32 TeamSize);
+	/** A ghillie hunt, always in the forest */
+	FReply HostHunt(bool bSteam);
 	FReply InviteFriends();
 	FReply Join();
 	FReply ShowPage(int32 Page);

@@ -125,6 +125,11 @@ TSharedRef<SWidget> SUplinkMenu::MakePlayPage()
 		];
 	};
 
+	const auto AddHunt = [this, &Items](bool bSteam)
+	{
+		Items->AddSlot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)[MakeButton(TEXT("Ghillie hunt, 1v1 in the forest"), FOnClicked::CreateSP(this, &SUplinkMenu::HostHunt, bSteam))];
+	};
+
 	AddHeading(TEXT("Map"));
 	const TSharedRef<SHorizontalBox> Maps = SNew(SHorizontalBox);
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(UUplinkGameInstance::Maps); ++Index)
@@ -155,6 +160,7 @@ TSharedRef<SWidget> SUplinkMenu::MakePlayPage()
 	{
 		AddPair(MakeButton(TEXT("1v1"), FOnClicked::CreateSP(this, &SUplinkMenu::HostOnSteam, 1)),
 			MakeButton(TEXT("2v2"), FOnClicked::CreateSP(this, &SUplinkMenu::HostOnSteam, 2)));
+		AddHunt(true);
 	}
 	else
 	{
@@ -167,6 +173,7 @@ TSharedRef<SWidget> SUplinkMenu::MakePlayPage()
 	AddHeading(TEXT("Host on local network"));
 	AddPair(MakeButton(TEXT("1v1"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("listen?TeamSize=1")))),
 		MakeButton(TEXT("2v2"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("listen?TeamSize=2")))));
+	AddHunt(false);
 
 	AddHeading(TEXT("Join on local network"));
 	AddPair(
@@ -297,6 +304,23 @@ FReply SUplinkMenu::HostOnSteam(int32 TeamSize)
 	if (UUplinkGameInstance* Instance = GetInstance())
 	{
 		Instance->HostOnSteam(TeamSize);
+	}
+	return FReply::Handled();
+}
+
+FReply SUplinkMenu::HostHunt(bool bSteam)
+{
+	if (UUplinkGameInstance* Instance = GetInstance())
+	{
+		Instance->Map = 0; // the forest, the only map with hunt starts
+		if (bSteam)
+		{
+			Instance->HostOnSteam(1, true);
+		}
+		else
+		{
+			Instance->OpenArena(TEXT("listen?TeamSize=1?Hunt=1"));
+		}
 	}
 	return FReply::Handled();
 }

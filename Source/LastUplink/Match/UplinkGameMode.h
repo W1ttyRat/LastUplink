@@ -27,6 +27,9 @@ public:
 	virtual bool ShouldSpawnAtStartSpot(AController* Player) override { return false; }
 	virtual void SetPlayerDefaults(APawn* PlayerPawn) override;
 
+	/** Whether a ghillie hunt may start with the players in these two places: far apart and out of sight */
+	static bool IsFairHunt(const UWorld* World, const FVector& A, const FVector& B);
+
 	/** Called by a character when its health reaches zero */
 	void OnCharacterDied(AUplinkCharacter* Victim);
 
@@ -38,10 +41,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Loadout") TObjectPtr<UUplinkWeaponData> Pistol;
 	/** From gear level 1 each player is dealt a random one of these every round */
 	UPROPERTY(EditDefaultsOnly, Category = "Loadout") TArray<TObjectPtr<UUplinkWeaponData>> MainGuns;
+	/** The one of MainGuns both players carry in a ghillie hunt */
+	UPROPERTY(EditDefaultsOnly, Category = "Loadout") TObjectPtr<UUplinkWeaponData> HuntGun;
 
 private:
 	int32 TeamSize = 1;
 	bool bPractice = false;
+	bool bHunt = false;
 	FTimerHandle PhaseTimer;
 
 	AUplinkGameState* State() const { return GetGameState<AUplinkGameState>(); }

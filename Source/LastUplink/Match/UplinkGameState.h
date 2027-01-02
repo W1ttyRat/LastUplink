@@ -28,6 +28,8 @@ public:
 	/** Server time when the phase ends, 0 if it has no limit */
 	UPROPERTY(Replicated) double PhaseEndTime = 0.0;
 	UPROPERTY(Replicated) int32 TeamSize = 1;
+	/** Ghillie hunt: 1v1 with sniper rifles, random starts and no gear */
+	UPROPERTY(Replicated) bool bHunt = false;
 	UPROPERTY(Replicated) int32 Round = 0;
 	UPROPERTY(Replicated) int32 Scores[2] = { 0, 0 };
 	UPROPERTY(Replicated) uint8 Gear[2] = { 0, 0 };
@@ -53,6 +55,7 @@ public:
 	bool CanShoot() const { return Phase == EUplinkPhase::Playing || Phase == EUplinkPhase::Waiting; }
 	bool CanDamage() const { return Phase == EUplinkPhase::Playing || bPractice; }
 	float GetSecondsLeft() const;
+	int32 GetRoundsToWin() const;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

@@ -32,13 +32,14 @@ public:
 	void JoinAddress(const FString& Address);
 
 	static bool IsSteamRunning();
-	void HostOnSteam(int32 TeamSize);
+	void HostOnSteam(int32 TeamSize, bool bHunt = false);
 	bool IsInSteamLobby() const;
 	void InviteFriends();
 	void LeaveLobby();
 
 private:
 	int32 HostTeamSize = 1;
+	bool bHostHunt = false;
 
 	static IOnlineSessionPtr GetSteamSessions();
 	static void SetNetDriver(const TCHAR* ClassName);

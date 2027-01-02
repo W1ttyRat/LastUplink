@@ -21,6 +21,13 @@ namespace UplinkRules
 
 	inline constexpr float FreezeSeconds = 5.f;
 	inline constexpr float RoundSeconds = 90.f;
+	/** Ghillie hunt: fewer but longer rounds. In the last part both players are shown to each other now and then, so nobody can just wait */
+	inline constexpr int32 HuntRoundsToWin = 3;
+	inline constexpr float HuntRoundSeconds = 240.f;
+	inline constexpr float HuntScanSeconds = 60.f;
+	inline constexpr float HuntMinDistance = 4000.f;
+	bool IsHuntScan(float SecondsLeft);
+
 	inline constexpr float RoundEndSeconds = 4.f;
 	inline constexpr float MatchEndSeconds = 10.f;
 

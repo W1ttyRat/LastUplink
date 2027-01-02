@@ -25,6 +25,7 @@ private:
 	void DrawMatch(const class AUplinkGameState& GS, int32 MyTeam);
 	void DrawPlayer(const class AUplinkCharacter& Character);
 	void DrawTeammates(int32 MyTeam);
+	void DrawHuntScan(const AUplinkGameState& GS, int32 MyTeam);
 	void DrawKillFeed(const class AUplinkGameState& GS, int32 MyTeam);
 	void DrawDamage(const class AUplinkPlayerController& Player);
 	void DrawDeal(const class AUplinkPlayerState& Player);

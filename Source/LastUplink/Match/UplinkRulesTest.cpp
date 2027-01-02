@@ -27,6 +27,12 @@ bool FUplinkRoundTest::RunTest(const FString&)
 	TestEqual("Team 1 wins", Winner, 1);
 	TestTrue("Both wiped out", IsEliminated(0, 0, Winner));
 	TestEqual("Nobody wins", Winner, Draw);
+
+	TestFalse("No hunt scan early on", IsHuntScan(69.f));
+	TestTrue("A scan when the last minute starts", IsHuntScan(59.9f));
+	TestFalse("Hidden between scans", IsHuntScan(55.f));
+	TestTrue("A last scan", IsHuntScan(9.f));
+	TestFalse("No scan when time is up", IsHuntScan(0.f));
 	return true;
 }
 
