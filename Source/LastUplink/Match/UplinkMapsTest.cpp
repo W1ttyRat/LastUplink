@@ -22,6 +22,8 @@ void FUplinkMapsTest::GetTests(TArray<FString>& OutNames, TArray<FString>& OutCo
 		OutNames.Add(Map);
 		OutCommands.Add(FString(TEXT("/Game/Uplink/Maps/Lvl_")) + Map);
 	}
+	OutNames.Add(UUplinkGameInstance::HuntMap);
+	OutCommands.Add(FString(TEXT("/Game/Uplink/Maps/Lvl_")) + UUplinkGameInstance::HuntMap);
 }
 
 bool FUplinkMapsTest::RunTest(const FString& Map)
@@ -68,12 +70,14 @@ bool FUplinkMapsTest::RunTest(const FString& Map)
 				Starts[Tag == TEXT("Team1") ? 1 : 0].Add(*It);
 			}
 		}
-		TestTrue("Practice targets", Targets > 0);
-		TestTrue("At least four starts on each side", FMath::Min(Starts[0].Num(), Starts[1].Num()) >= 4);
-
-		if (World->GetMapName().EndsWith(TEXT("Forest")))
+		if (World->GetMapName().EndsWith(UUplinkGameInstance::HuntMap))
 		{
 			TestTrue("Plenty of hunt starts", Hunt.Num() >= 30);
+		}
+		else
+		{
+			TestTrue("Practice targets", Targets > 0);
+			TestTrue("At least four starts on each side", FMath::Min(Starts[0].Num(), Starts[1].Num()) >= 4);
 		}
 		for (const FVector& A : Hunt)
 		{

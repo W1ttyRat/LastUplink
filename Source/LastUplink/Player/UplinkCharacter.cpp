@@ -147,7 +147,8 @@ void AUplinkCharacter::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
 	// Every machine has the same map open, so the outfit needs no network traffic
-	if (GhillieBody && GhillieArms && UGameplayStatics::GetCurrentLevelName(this) == TEXT("Lvl_Forest"))
+	const FString Level = UGameplayStatics::GetCurrentLevelName(this);
+	if (GhillieBody && GhillieArms && (Level == TEXT("Lvl_Forest") || Level == TEXT("Lvl_Field")))
 	{
 		GetMesh()->SetSkeletalMeshAsset(GhillieBody);
 		GetFirstPersonMesh()->SetSkeletalMeshAsset(GhillieArms);

@@ -1,8 +1,8 @@
-# Imports the map meshes and textures, makes their materials, and builds Lvl_Forest and Lvl_Yard from the layouts below.
-# It also adds spawn points to Lvl_Arena. Both new levels are rebuilt from nothing every time, so change them here and not in the editor.
+# Imports the map meshes and textures, makes their materials, and builds Lvl_Forest, Lvl_Field and Lvl_Yard from the layouts below.
+# It also adds spawn points to Lvl_Arena. These levels are rebuilt from nothing every time, so change them here and not in the editor.
 # Afterwards run the LastUplink.Maps tests, which check the spawn points.
 # Run with the editor closed: UnrealEditor-Cmd LastUplink.uproject -run=pythonscript -script=<this file> -EnablePlugins=PythonScriptPlugin -AllowCommandletRendering
-# Add names after the script path to do only those steps, for example -script="<this file> forest": textures, materials, meshes, forest, yard, arena
+# Add names after the script path to do only those steps, for example -script="<this file> forest": textures, materials, meshes, forest, field, yard, arena
 
 import glob
 import math
@@ -412,6 +412,82 @@ def build_forest():
     level.finish()
 
 
+def build_field():
+    """The ghillie hunt map, on the same ground as the forest: an open field of knee-high grass with a thin belt of trees around it."""
+    random.seed(23)
+    level = Level("Lvl_Field", height)
+    in_field = lambda x, y, grow=1.0: (x / 5200) ** 2 + (y / 3700) ** 2 < grow
+    anywhere = lambda: (random.uniform(-HALF_X, 0), random.uniform(-HALF_Y, HALF_Y))
+
+    # Both players start among the trees. The game picks two places that are far apart and hidden from each other
+    hunt = []
+    while len(hunt) < 40:
+        x, y = random.uniform(400 - HALF_X, HALF_X - 400), random.uniform(400 - HALF_Y, HALF_Y - 400)
+        if not in_field(x, y, 1.12) and level.free(x, y, 260) and all(math.hypot(x - hx, y - hy) > 900 for hx, hy in hunt):
+            level.start("Hunt", len(hunt), x, y, random.uniform(0, 360))
+            level.blocked += [(x, y, 260), (-x, -y, 260)]  # the mirrored pieces below must miss it too
+            hunt.append((x, y))
+
+    # A little hard cover. Rocks are rare, and the field only has a few logs and stumps
+    for mesh, count, radius, inside in (("Rock_A", 4, 250, False), ("Rock_B", 4, 280, False), ("Rock_C", 5, 150, False), ("Log", 9, 240, False), ("Stump", 8, 90, False), ("Log", 4, 240, True), ("Stump", 5, 90, True)):
+        placed = 0
+        while placed < count:
+            x, y = anywhere()
+            if in_field(x, y) == inside and level.free(x, y, radius):
+                level.put(mesh, x, y, random.uniform(0, 360), random.uniform(.9, 1.3), radius=radius)
+                placed += 1
+
+    # Long grass over the whole field, low enough to aim over when lying down, and patches that hide a lying player
+    patches = []
+    while len(patches) < 26:
+        patches.append((*anywhere(), random.uniform(300, 560), random.uniform(260, 420)))
+    patches += [(-x, -y, a, b) for x, y, a, b in patches]
+    in_patch = lambda x, y, grow=1.0: any(((x - px) / (a * grow)) ** 2 + ((y - py) / (b * grow)) ** 2 < 1 for px, py, a, b in patches)
+    for i in range(-97, 98):
+        for j in range(-71, 72):
+            x, y = i * 78 + random.uniform(-25, 25), j * 78 + random.uniform(-25, 25)
+            if not level.free(x, y, -120):
+                continue
+            if in_patch(x, y, random.uniform(.9, 1.05)):
+                level.put("GrassTall", x, y, random.uniform(0, 360), random.uniform(.9, 1.08), both=False)
+            elif not in_field(x, y) and random.random() < .6:
+                level.put("GrassShort", x, y, random.uniform(0, 360), random.uniform(.8, 1.5), both=False)
+    for i in range(-96, 97):  # smaller tufts stand closer together
+        for j in range(-69, 70):
+            x, y = i * 57 + random.uniform(-16, 16), j * 57 + random.uniform(-16, 16)
+            if in_field(x, y, random.uniform(.9, 1.1)) and not in_patch(x, y, .95) and level.free(x, y, -120):
+                level.put("GrassTall", x, y, random.uniform(0, 360), random.uniform(.48, .64), both=False)
+
+    def tree(x, y, radius, both):
+        kind, yaw, scale = random.choice(("Spruce_A", "Spruce_B", "Spruce_C", "Birch_A", "Birch_B")), random.uniform(0, 360), random.uniform(.9, 1.15)
+        level.put(kind + "_Trunk", x, y, yaw, scale, radius=radius, both=both)
+        level.put(kind + "_Leaves", x, y, yaw, scale, both=both)
+    for count, inside in ((6, True), (100, False)):
+        placed = 0
+        for _ in range(16000):
+            x, y = anywhere()
+            if placed < count and in_field(x, y) == inside and level.free(x, y, 170):
+                tree(x, y, 230, True)
+                placed += 1
+    # Thick past the edge, so the map never looks empty behind the walls
+    for _ in range(12500):
+        x, y = random.uniform(-HALF_X - 3400, HALF_X + 3400), random.uniform(-HALF_Y - 3400, HALF_Y + 3400)
+        outside = max(abs(x) - HALF_X, abs(y) - HALF_Y)
+        if outside > 120 and level.free(x, y, 130 + outside * .03):
+            tree(x, y, 130, False)
+
+    for mesh, count, room, low, high in (("Bush_A", 130, 60, .8, 1.1), ("Fern", 600, -120, .7, 1.25), ("Rock_D", 40, 30, .5, 1.1)):
+        for _ in range(count):
+            x, y = anywhere()
+            if not in_field(x, y) and level.free(x, y, room):
+                level.put(mesh, x, y, random.uniform(0, 360), random.uniform(low, high))
+
+    level.put("ForestGround", 0, 0, z=-height(0, 0), both=False)
+    level.walls(HALF_X, HALF_Y)
+    level.light(-50, 52, 6, (1, .95, .86), .03, (.05, .065, .07), 8)
+    level.finish()
+
+
 def build_yard():
     random.seed(5)
     level = Level("Lvl_Yard")
@@ -469,6 +545,6 @@ def add_arena_starts():
     assert levels.save_current_level()
 
 
-STEPS = dict(textures=import_textures, materials=make_materials, meshes=import_meshes, forest=build_forest, yard=build_yard, arena=add_arena_starts)
+STEPS = dict(textures=import_textures, materials=make_materials, meshes=import_meshes, forest=build_forest, field=build_field, yard=build_yard, arena=add_arena_starts)
 for step in sys.argv[1:] or STEPS:
     STEPS[step]()

@@ -25,6 +25,8 @@ public:
 	static constexpr const TCHAR* Maps[] = { TEXT("Forest"), TEXT("Yard"), TEXT("Arena") };
 	/** The map to host or practise on */
 	int32 Map = 0;
+	/** Ghillie hunts have their own map, which is not in the menu's list */
+	static constexpr const TCHAR* HuntMap = TEXT("Field");
 
 	virtual void Init() override;
 

@@ -127,7 +127,7 @@ TSharedRef<SWidget> SUplinkMenu::MakePlayPage()
 
 	const auto AddHunt = [this, &Items](bool bSteam)
 	{
-		Items->AddSlot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)[MakeButton(TEXT("Ghillie hunt, 1v1 in the forest"), FOnClicked::CreateSP(this, &SUplinkMenu::HostHunt, bSteam))];
+		Items->AddSlot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)[MakeButton(TEXT("Ghillie hunt, 1v1 in an open field"), FOnClicked::CreateSP(this, &SUplinkMenu::HostHunt, bSteam))];
 	};
 
 	AddHeading(TEXT("Map"));
@@ -312,7 +312,6 @@ FReply SUplinkMenu::HostHunt(bool bSteam)
 {
 	if (UUplinkGameInstance* Instance = GetInstance())
 	{
-		Instance->Map = 0; // the forest, the only map with hunt starts
 		if (bSteam)
 		{
 			Instance->HostOnSteam(1, true);
