@@ -11,6 +11,7 @@
 class UMaterialInterface;
 class UPointLightComponent;
 class USoundAttenuation;
+class USoundBase;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UUplinkMovementComponent;
@@ -72,6 +73,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UMaterialInterface> TracerMaterial;
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UMaterialInterface> ImpactMaterial;
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundAttenuation> ShotAttenuation;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TArray<TObjectPtr<USoundBase>> StepSounds;
+	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundAttenuation> StepAttenuation;
 
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void DoAim(float Yaw, float Pitch) override;
@@ -135,6 +138,7 @@ private:
 	float FocusAlpha = 0.f;
 	double FlashEndTime = 0.0;
 	bool bDeathShown = false;
+	float StepDistance = 0.f;
 	FName OpticMount;
 	FVector OpticOffset = FVector::ZeroVector;
 	float OpticRelief = 0.f;
@@ -148,6 +152,7 @@ private:
 	void UpdateFiring(float DeltaTime);
 	void UpdateRecoil(float DeltaTime);
 	void UpdateCrouchView(float DeltaTime);
+	void UpdateSteps(float DeltaTime);
 	void FireOnce();
 	void AddBloom();
 	bool IsFiringPaused() const;
@@ -157,7 +162,7 @@ private:
 	FSnapshot GetSnapshotAt(double Time) const;
 	void ResolveShot(const FVector& Origin, const FVector& Direction);
 	void TakeShot(float Damage, AUplinkCharacter* Shooter, bool bHead);
-	void Die();
+	void Die(AUplinkCharacter* Killer = nullptr, bool bHead = false);
 	void ShowDeath();
 	void PlayShotEffects(const FVector& End, bool bHitWorld);
 	void SpawnBox(const FVector& Location, const FRotator& Rotation, const FVector& SizeCm, UMaterialInterface* Material, float Life) const;

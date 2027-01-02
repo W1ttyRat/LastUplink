@@ -29,12 +29,12 @@ namespace
 	const TCHAR* GearNames[] = { TEXT("PISTOL"), TEXT("RIFLE"), TEXT("RIFLE + ARMOUR") };
 }
 
-void AUplinkHUD::Centred(const FString& String, float X, float Y, float Size, const FLinearColor& Colour)
+void AUplinkHUD::Centred(const FString& String, float X, float Y, float Size, const FLinearColor& Colour, float Align)
 {
 	// Drawn at its final size and on whole pixels. Scaling a fixed-size font makes it blurry.
 	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", FMath::RoundToInt(Size * Unit * 0.62f));
 	const float Width = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(String, Font).X;
-	const FVector2D Position(FMath::RoundToFloat(Canvas->SizeX * 0.5f + X * Unit - Width * 0.5f), FMath::RoundToFloat(Y * Unit));
+	const FVector2D Position(FMath::RoundToFloat(Canvas->SizeX * 0.5f + X * Unit - Width * Align), FMath::RoundToFloat(Y * Unit));
 	FCanvasTextItem Item(Position, FText::FromString(String), Font, Colour);
 	Item.Font = GEngine->GetLargeFont(); // not drawn with, but without one the item counts as empty
 	Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.8f));
@@ -54,6 +54,7 @@ void AUplinkHUD::DrawHUD()
 	Unit = Canvas->SizeY / 1080.f;
 	DrawMatch(*GS, PS->Team);
 	DrawTeammates(PS->Team);
+	DrawKillFeed(*GS, PS->Team);
 
 	// Our own character, or the teammate we are watching
 	if (const AUplinkCharacter* Viewed = Cast<AUplinkCharacter>(PlayerOwner->GetViewTarget()); Viewed && Viewed->IsAlive())
@@ -63,6 +64,10 @@ void AUplinkHUD::DrawHUD()
 		if (Viewed != PlayerOwner->GetPawn())
 		{
 			Centred(TEXT("WATCHING TEAMMATE"), 0.f, 900.f, 24.f, Dim);
+		}
+		else if (const AUplinkPlayerController* Player = Cast<AUplinkPlayerController>(PlayerOwner))
+		{
+			DrawDamage(*Player);
 		}
 	}
 }
@@ -147,6 +152,48 @@ void AUplinkHUD::DrawTeammates(int32 MyTeam)
 		if (Screen.Z > 0.f)
 		{
 			Centred(TEXT("ALLY"), (Screen.X - Canvas->SizeX * 0.5f) / Unit, Screen.Y / Unit - 22.f, 20.f, Good);
+		}
+	}
+}
+
+void AUplinkHUD::DrawKillFeed(const AUplinkGameState& GS, int32 MyTeam)
+{
+	float Y = 30.f;
+	for (const AUplinkGameState::FKillLine& Line : GS.KillFeed)
+	{
+		if (GetWorld()->GetTimeSeconds() - Line.Time < 5.0)
+		{
+			Centred(Line.Text, Canvas->SizeX * 0.5f / Unit - 30.f, Y, 24.f, Line.VictimTeam == MyTeam ? Bad : Good, 1.f);
+			Y += 34.f;
+		}
+	}
+}
+
+void AUplinkHUD::DrawDamage(const AUplinkPlayerController& Player)
+{
+	FVector Eye;
+	FRotator View;
+	Player.GetPlayerViewPoint(Eye, View);
+	const FVector2D Centre(Canvas->SizeX * 0.5f, Canvas->SizeY * 0.5f);
+	for (const AUplinkPlayerController::FDamageMark& Mark : Player.DamageMarks)
+	{
+		const float Fade = 1.f - (GetWorld()->GetTimeSeconds() - Mark.Time) / AUplinkPlayerController::DamageSeconds;
+		if (Fade <= 0.f)
+		{
+			continue;
+		}
+		// An arc around the crosshair: up is ahead, right is to the right. It gets thinner as it fades.
+		const float Middle = (Mark.From - Eye).Rotation().Yaw - View.Yaw;
+		FVector2D Last = Centre;
+		for (int32 Step = 0; Step <= 8; ++Step)
+		{
+			const float Angle = FMath::DegreesToRadians(Middle + (Step - 4) * 5.f);
+			const FVector2D Point = Centre + FVector2D(FMath::Sin(Angle), -FMath::Cos(Angle)) * 170.f * Unit;
+			if (Step > 0)
+			{
+				DrawLine(Last.X, Last.Y, Point.X, Point.Y, Bad, 8.f * Fade * Unit);
+			}
+			Last = Point;
 		}
 	}
 }

@@ -18,10 +18,12 @@ private:
 	float Unit = 1.f;	// one pixel at 1080p
 	FString HostAddress;
 
-	/** Draws text centred on X, with Y as its top, both in 1080p pixels from the screen centre line and top */
-	void Centred(const FString& Text, float X, float Y, float Size, const FLinearColor& Colour);
+	/** Draws text centred on X, with Y as its top, both in 1080p pixels from the screen centre line and top. Align 1 ends the text at X instead. */
+	void Centred(const FString& Text, float X, float Y, float Size, const FLinearColor& Colour, float Align = 0.5f);
 	void DrawMatch(const class AUplinkGameState& GS, int32 MyTeam);
 	void DrawPlayer(const class AUplinkCharacter& Character);
 	void DrawTeammates(int32 MyTeam);
+	void DrawKillFeed(const class AUplinkGameState& GS, int32 MyTeam);
+	void DrawDamage(const class AUplinkPlayerController& Player);
 	void DrawCrosshair(const class AUplinkCharacter& Character);
 };

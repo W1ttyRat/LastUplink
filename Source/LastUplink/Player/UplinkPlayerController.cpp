@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "SUplinkLoadout.h"
@@ -84,6 +85,15 @@ void AUplinkPlayerController::ClientHitConfirmed_Implementation(bool bHead, bool
 	LastHitTime = GetWorld()->GetTimeSeconds();
 	bLastHitHead = bHead;
 	bLastHitKill = bKill;
+	UGameplayStatics::PlaySound2D(this, bKill ? KillSound : HitSound, 1.f, bHead && !bKill ? 1.35f : 1.f);
+}
+
+void AUplinkPlayerController::ClientDamaged_Implementation(FVector_NetQuantize From)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	DamageMarks.RemoveAll([Now](const FDamageMark& Mark) { return Now - Mark.Time > DamageSeconds; });
+	DamageMarks.Add({ From, Now });
+	UGameplayStatics::PlaySound2D(this, HurtSound, 1.f, FMath::FRandRange(0.94f, 1.06f));
 }
 
 #if !UE_BUILD_SHIPPING

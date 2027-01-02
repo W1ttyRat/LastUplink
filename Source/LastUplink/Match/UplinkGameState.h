@@ -6,6 +6,8 @@
 #include "GameFramework/GameStateBase.h"
 #include "UplinkGameState.generated.h"
 
+class UUplinkWeaponData;
+
 UENUM()
 enum class EUplinkPhase : uint8
 {
@@ -34,6 +36,18 @@ public:
 
 	/** Offline practice: no rounds, targets can be damaged. Never networked. */
 	bool bPractice = false;
+
+	/** Sent by the host for every death. Killer and Weapon are null after a fall. */
+	UFUNCTION(NetMulticast, Reliable) void MulticastKill(const APlayerState* Killer, const APlayerState* Victim, const UUplinkWeaponData* Weapon, bool bHead);
+
+	/** For the HUD, newest last */
+	struct FKillLine
+	{
+		FString Text;
+		int32 VictimTeam;
+		double Time;
+	};
+	TArray<FKillLine> KillFeed;
 
 	bool CanMove() const { return Phase != EUplinkPhase::Freeze; }
 	bool CanShoot() const { return Phase == EUplinkPhase::Playing || Phase == EUplinkPhase::Waiting; }

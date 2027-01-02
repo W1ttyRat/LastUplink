@@ -32,6 +32,10 @@ namespace
 	constexpr double AimTapSeconds = 0.2;		// a shorter right click is a tap
 	constexpr float FocusFOVScale = 0.9f;
 	constexpr float SuppressedVolume = 0.3f;
+	constexpr float StepLength = 160.f;
+	constexpr float QuietSpeed = 250.f;			// crouching and walking while aiming make no sound
+	constexpr float LandingSpeed = 200.f;
+	constexpr float OwnStepVolume = 0.35f;
 	const FVector ReloadOffset(6.f, -12.f, 8.f);	// brings the hands into view
 }
 
@@ -613,9 +617,13 @@ void AUplinkCharacter::TakeShot(float Damage, AUplinkCharacter* Shooter, bool bH
 	{
 		Player->ClientHitConfirmed(bHead, !IsAlive());
 	}
+	if (AUplinkPlayerController* Player = GetController<AUplinkPlayerController>())
+	{
+		Player->ClientDamaged(Shooter->GetActorLocation());
+	}
 	if (!IsAlive())
 	{
-		Die();
+		Die(Shooter, bHead);
 	}
 }
 
@@ -682,11 +690,16 @@ void AUplinkCharacter::FellOutOfWorld(const UDamageType& DamageType)
 	}
 }
 
-void AUplinkCharacter::Die()
+void AUplinkCharacter::Die(AUplinkCharacter* Killer, bool bHead)
 {
 	Health = 0.f;
 	ShowDeath();
 	ForceNetUpdate();
+	AUplinkGameState* GS = GetWorld()->GetGameState<AUplinkGameState>();
+	if (GS && GetPlayerState()) // practice targets have none
+	{
+		GS->MulticastKill(Killer ? Killer->GetPlayerState() : nullptr, GetPlayerState(), Killer ? Killer->GetWeapon() : nullptr, bHead);
+	}
 	if (AUplinkGameMode* GameMode = GetWorld()->GetAuthGameMode<AUplinkGameMode>())
 	{
 		GameMode->OnCharacterDied(this);
@@ -755,6 +768,7 @@ void AUplinkCharacter::Tick(float DeltaTime)
 		}
 	}
 
+	UpdateSteps(DeltaTime);
 	UpdateReload();
 	const float AimSpeed = 1.f / FMath::Max(GetStats().AimSeconds, 0.01f);
 	const bool bFocused = IsAiming() || (Movement()->bWantsToAim && !IsReloading());
@@ -771,6 +785,33 @@ void AUplinkCharacter::Tick(float DeltaTime)
 		UpdateFiring(DeltaTime);
 		UpdateRecoil(DeltaTime);
 		UpdateCrouchView(DeltaTime);
+	}
+}
+
+void AUplinkCharacter::UpdateSteps(float DeltaTime)
+{
+	// Worked out from the movement on every machine, so steps need no network traffic
+	if (GetCharacterMovement()->IsFalling())
+	{
+		// A real fall ends with a step on landing
+		StepDistance = GetVelocity().Z < -LandingSpeed ? StepLength : 0.f;
+		return;
+	}
+	const float Speed = GetVelocity().Size2D();
+	if (!IsCrouched() && Speed > QuietSpeed)
+	{
+		StepDistance += Speed * DeltaTime;
+	}
+	if (StepDistance < StepLength)
+	{
+		return;
+	}
+	StepDistance = 0.f;
+	if (!IsCrouched() && !StepSounds.IsEmpty())
+	{
+		const float Volume = FMath::Clamp(Speed / Movement()->SprintSpeed, 0.6f, 1.f) * (IsLocallyControlled() ? OwnStepVolume : 1.f);
+		const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		UGameplayStatics::PlaySoundAtLocation(this, StepSounds[FMath::RandHelper(StepSounds.Num())], Feet, Volume, FMath::FRandRange(0.92f, 1.08f), 0.f, StepAttenuation);
 	}
 }
 
