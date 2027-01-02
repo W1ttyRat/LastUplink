@@ -1,4 +1,4 @@
-// Checks that the animated body is where the hit volumes are in every stance, and that the forest map dresses players in the ghillie suit.
+// Checks that the hit volumes follow the animated body in every stance, and that the forest map dresses players in the ghillie suit.
 
 #include "Misc/AutomationTest.h"
 
@@ -66,7 +66,6 @@ bool FUplinkStanceTest::RunTest(const FString& Map)
 				}
 				(*Body)->GetCharacterMovement()->bRunPhysicsWithNoController = true;
 				(*Body)->GetCharacterMovement()->SetDefaultMovementMode();
-				(*Body)->GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 				(*Body)->InitForRound(1, { LoadObject<UUplinkWeaponData>(nullptr, TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle")) }, {}, 0.f);
 			}
 			else if (Body->IsValid())
@@ -92,18 +91,18 @@ bool FUplinkStanceTest::RunTest(const FString& Map)
 			const FTransform HeadBone = Mesh->GetSocketTransform("head");
 			const FVector Head = HeadBone.GetLocation() + HeadBone.GetUnitAxis(EAxis::X) * 9.f;
 			const float HalfHeight = Character.GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-			const FVector Prone = Stance == 2 ? Character.GetActorForwardVector() : FVector::ZeroVector;
 			const auto Hits = [&](const FVector& At, bool& bHead)
 			{
 				float Distance;
 				// Across the body
 				const FVector Side = Character.GetActorRightVector() * 200.f;
-				return UplinkRules::TraceBody(At - Side, At + Side, Character.GetActorLocation(), HalfHeight, bHead, Distance, Prone);
+				return UplinkRules::TraceBody(At - Side, At + Side, Character.GetHitVolumes(), bHead, Distance);
 			};
 			bool bHead = false;
 			const FVector Local = Character.GetActorTransform().InverseTransformPosition(Head) + FVector(0.f, 0.f, HalfHeight);
 			TestTrue(FString::Printf(TEXT("%s head at %s is hit as a head"), *Name, *Local.ToCompactString()), Hits(Head, bHead) && bHead);
-			for (const TCHAR* Bone : { TEXT("pelvis"), TEXT("spine_03"), TEXT("calf_l"), TEXT("calf_r") })
+			TestFalse(Name + " has nothing above the head", Hits(Head + FVector(0.f, 0.f, 22.f), bHead));
+			for (const TCHAR* Bone : { TEXT("pelvis"), TEXT("spine_03"), TEXT("calf_l"), TEXT("calf_r"), TEXT("lowerarm_l"), TEXT("hand_r"), TEXT("foot_l") })
 			{
 				const FVector At = Mesh->GetSocketLocation(Bone);
 				const FVector AtLocal = Character.GetActorTransform().InverseTransformPosition(At) + FVector(0.f, 0.f, HalfHeight);

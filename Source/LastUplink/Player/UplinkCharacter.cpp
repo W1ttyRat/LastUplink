@@ -70,6 +70,9 @@ AUplinkCharacter::AUplinkCharacter(const FObjectInitializer& ObjectInitializer)
 	GetFirstPersonCameraComponent()->SetupAttachment(GetCapsuleComponent());
 	GetFirstPersonCameraComponent()->SetRelativeLocationAndRotation(FVector(0.f, 0.f, BaseEyeHeight), FRotator::ZeroRotator);
 
+	// The host needs the pose of bodies it does not draw too, its own among them, because hits are tested against it
+	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+
 	FirstPersonGun = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("First Person Gun"));
 	FirstPersonGun->SetupAttachment(GetFirstPersonMesh(), GunSocket);
 	FirstPersonGun->SetCollisionProfileName(FName("NoCollision"));
@@ -733,9 +736,24 @@ void AUplinkCharacter::ClientCorrectAmmo_Implementation(uint8 InSlot, int32 InAm
 	}
 }
 
+TArray<FUplinkHitVolume> AUplinkCharacter::GetHitVolumes() const
+{
+	const auto At = [this](const TCHAR* Bone) { return GetMesh()->GetSocketLocation(Bone); };
+	// Sizes fitted to the soldier. The ghillie suit's loose strands do not count.
+	const FTransform Head = GetMesh()->GetSocketTransform("head"); // at the base of the skull, X points to the top
+	return {
+		{ Head.GetLocation(), Head.GetLocation() + Head.GetUnitAxis(EAxis::X) * 7.f, 10.f },
+		{ At(TEXT("pelvis")), At(TEXT("spine_05")), 17.f },
+		{ At(TEXT("upperarm_l")), At(TEXT("lowerarm_l")), 7.f }, { At(TEXT("upperarm_r")), At(TEXT("lowerarm_r")), 7.f },
+		{ At(TEXT("lowerarm_l")), At(TEXT("hand_l")), 6.f }, { At(TEXT("lowerarm_r")), At(TEXT("hand_r")), 6.f },
+		{ At(TEXT("thigh_l")), At(TEXT("calf_l")), 10.f }, { At(TEXT("thigh_r")), At(TEXT("calf_r")), 10.f },
+		{ At(TEXT("calf_l")), At(TEXT("foot_l")), 7.5f }, { At(TEXT("calf_r")), At(TEXT("foot_r")), 7.5f },
+		{ At(TEXT("foot_l")), At(TEXT("ball_l")), 6.5f }, { At(TEXT("foot_r")), At(TEXT("ball_r")), 6.5f } };
+}
+
 AUplinkCharacter::FSnapshot AUplinkCharacter::MakeSnapshot(double Time) const
 {
-	return { Time, GetActorLocation(), GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), IsProne() ? GetActorForwardVector() : FVector::ZeroVector };
+	return { Time, GetHitVolumes() };
 }
 
 AUplinkCharacter::FSnapshot AUplinkCharacter::GetSnapshotAt(double Time) const
@@ -747,7 +765,13 @@ AUplinkCharacter::FSnapshot AUplinkCharacter::GetSnapshotAt(double Time) const
 		if (Before.Time <= Time && Time <= After.Time)
 		{
 			const float Alpha = (Time - Before.Time) / FMath::Max(After.Time - Before.Time, UE_SMALL_NUMBER);
-			return { Time, FMath::Lerp(Before.Location, After.Location, Alpha), After.HalfHeight, After.Prone };
+			FSnapshot Result{ Time, After.Body };
+			for (int32 Part = 0; Part < Result.Body.Num(); ++Part)
+			{
+				Result.Body[Part].A = FMath::Lerp(Before.Body[Part].A, After.Body[Part].A, Alpha);
+				Result.Body[Part].B = FMath::Lerp(Before.Body[Part].B, After.Body[Part].B, Alpha);
+			}
+			return Result;
 		}
 	}
 	if (!History.IsEmpty() && Time < History[0].Time)
@@ -762,7 +786,8 @@ void AUplinkCharacter::ResolveShot(const FVector& Origin, const TArray<FVector>&
 	// Rewind enemies to what the shooter saw. The host measures the ping itself, so a client cannot ask for more.
 	const double Now = GetWorld()->GetTimeSeconds();
 	const float Ping = IsLocallyControlled() || !GetPlayerState() ? 0.f : GetPlayerState()->GetPingInMilliseconds() / 1000.f;
-	const double SeenTime = Now - FMath::Clamp(Ping, 0.f, UplinkRules::MaxRewindSeconds);
+	// One frame more, because the shooter aimed at the picture drawn before this frame.
+	const double SeenTime = Now - FMath::Clamp(Ping, 0.f, UplinkRules::MaxRewindSeconds) - FMath::Min(GetWorld()->GetDeltaSeconds(), 0.05f);
 
 	struct FTarget
 	{
@@ -801,7 +826,7 @@ void AUplinkCharacter::ResolveShot(const FVector& Origin, const TArray<FVector>&
 		{
 			bool bThisHead;
 			float ThisDistance;
-			if (UplinkRules::TraceBody(Origin, End, Target.Seen.Location, Target.Seen.HalfHeight, bThisHead, ThisDistance, Target.Seen.Prone) && ThisDistance < Distance)
+			if (UplinkRules::TraceBody(Origin, End, Target.Seen.Body, bThisHead, ThisDistance) && ThisDistance < Distance)
 			{
 				Victim = &Target;
 				bHead = bThisHead;
@@ -1171,7 +1196,7 @@ void AUplinkCharacter::UpdateViewmodel(const FMinimalViewInfo& View)
 }
 
 // --- Crouching and lying down ---
-// The body's poses are in UplinkAnimInstance and match the hit volumes in UplinkRules::TraceBody.
+// The body's poses are in UplinkAnimInstance, and the hit volumes follow them.
 // Lying down keeps the crouched collision, so nobody can crawl under anything.
 
 void AUplinkCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)

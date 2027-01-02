@@ -147,11 +147,20 @@ bool FUplinkPartsTest::RunTest(const FString&)
 	return true;
 }
 
+// The soldier standing with a rifle raised, facing the shooter. Rough places for the bones, sizes as in AUplinkCharacter::GetHitVolumes
+static TArray<FUplinkHitVolume> StandingBody(float X)
+{
+	const auto Part = [X](float Y0, float Z0, float Y1, float Z1, float Radius) { return FUplinkHitVolume{ FVector(X, Y0, Z0), FVector(X, Y1, Z1), Radius }; };
+	return { Part(0, 163, 0, 170, 10), Part(0, 96, 0, 141, 17), Part(-19, 143, -25, 118, 7), Part(19, 143, 25, 118, 7), Part(-25, 118, -5, 135, 6), Part(25, 118, 5, 135, 6),
+		Part(-10, 93, -12, 50, 10), Part(10, 93, 12, 50, 10), Part(-12, 50, -14, 8, 7.5f), Part(12, 50, 14, 8, 7.5f) };
+}
+
 // How many of a shotgun's pellets land on a standing player, on average over many shots
 static float CountPellets(const FUplinkWeaponStats& Stats, float Distance)
 {
 	constexpr int32 Shots = 200;
 	const FVector Eye(0.f, 0.f, 120.f);
+	const TArray<FUplinkHitVolume> Body = StandingBody(Distance);
 	int32 Hits = 0;
 	for (int32 Seed = 0; Seed < Shots; ++Seed)
 	{
@@ -159,7 +168,7 @@ static float CountPellets(const FUplinkWeaponStats& Stats, float Distance)
 		{
 			bool bHead;
 			float HitDistance;
-			Hits += TraceBody(Eye, Eye + Pellet * 20000.f, FVector(Distance, 0.f, 96.f), 96.f, bHead, HitDistance);
+			Hits += TraceBody(Eye, Eye + Pellet * 20000.f, Body, bHead, HitDistance);
 		}
 	}
 	return float(Hits) / Shots;
@@ -295,34 +304,25 @@ bool FUplinkGambleTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkHitTest, "LastUplink.Rules.Hit", UplinkTestFlags)
 bool FUplinkHitTest::RunTest(const FString&)
 {
-	// A standing player 10 m away with feet at Z = 0
-	const FVector Centre(1000.f, 0.f, 96.f);
+	// A head, a body and one arm held out to the side, 10 m away
+	const FUplinkHitVolume Body[] = {
+		{ FVector(1000.f, 0.f, 163.f), FVector(1000.f, 0.f, 170.f), 10.f },
+		{ FVector(1000.f, 0.f, 96.f), FVector(1000.f, 0.f, 141.f), 17.f },
+		{ FVector(1000.f, 19.f, 143.f), FVector(1000.f, 60.f, 143.f), 7.f } };
 	bool bHead = false;
 	float Distance = 0.f;
-	const auto Shoot = [&](float Y, float Z, float HalfHeight = 96.f)
-	{
-		return TraceBody(FVector(0.f, Y, Z), FVector(5000.f, Y, Z), FVector(1000.f, 0.f, HalfHeight), HalfHeight, bHead, Distance);
-	};
+	const auto Shoot = [&](float Y, float Z, float Length = 5000.f) { return TraceBody(FVector(0.f, Y, Z), FVector(Length, Y, Z), Body, bHead, Distance); };
 
 	TestTrue("Chest", Shoot(0.f, 120.f));
 	TestFalse("Chest is not the head", bHead);
 	TestTrue("Distance is about 10 m", FMath::IsNearlyEqual(Distance, 1000.f, 30.f));
 	TestTrue("Head", Shoot(0.f, 170.f));
 	TestTrue("Head is the head", bHead);
-	TestFalse("Beside the body", Shoot(40.f, 120.f));
-	TestFalse("Beside the head", Shoot(20.f, 172.f));
-	TestFalse("Over the head", Shoot(0.f, 195.f));
-	TestFalse("Over a crouched player", Shoot(0.f, 170.f, 60.f));
-	TestTrue("Crouched head", Shoot(0.f, 98.f, 60.f) && bHead);
-
-	// Lying down, facing the shooter and then side on
-	const FVector Low(1000.f, 0.f, 60.f);
-	const auto ShootLow = [&](const FVector& Prone, float Y, float Z) { return TraceBody(FVector(0.f, Y, Z), FVector(5000.f, Y, Z), Low, 60.f, bHead, Distance, Prone); };
-	TestFalse("Over a lying player", ShootLow(-FVector::XAxisVector, 0.f, 60.f));
-	TestTrue("Lying head", ShootLow(-FVector::XAxisVector, 0.f, 36.f) && bHead);
-	TestTrue("Lying legs", ShootLow(FVector::YAxisVector, -120.f, 25.f) && !bHead);
-	TestFalse("Nothing in front of a lying head", ShootLow(FVector::YAxisVector, 60.f, 25.f));
-	TestFalse("A wall in front stops the shot", TraceBody(FVector(0.f, 0.f, 120.f), FVector(900.f, 0.f, 120.f), Centre, 96.f, bHead, Distance));
+	TestTrue("Arm", Shoot(50.f, 143.f) && !bHead);
+	TestFalse("Under the arm, beside the body", Shoot(25.f, 120.f));
+	TestFalse("Beside the head", Shoot(13.f, 168.f));
+	TestFalse("Over the head", Shoot(0.f, 185.f));
+	TestFalse("A wall in front stops the shot", Shoot(0.f, 120.f, 900.f));
 	return true;
 }
 

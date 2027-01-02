@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "LastUplinkCharacter.h"
 #include "Engine/NetSerialization.h"
+#include "UplinkRules.h"
 #include "UplinkWeaponData.h"
 #include "UplinkCharacter.generated.h"
 
@@ -64,6 +65,8 @@ public:
 	void ToggleCrouch();
 	void ToggleProne();
 	bool IsProne() const;
+	/** Capsules around the parts of the body as it is posed now. The head is first. */
+	TArray<FUplinkHitVolume> GetHitVolumes() const;
 
 	virtual void PostInitializeComponents() override;
 	virtual void Tick(float DeltaTime) override;
@@ -171,9 +174,7 @@ private:
 	struct FSnapshot
 	{
 		double Time;
-		FVector Location;
-		float HalfHeight;
-		FVector Prone; // see UplinkRules::TraceBody
+		TArray<FUplinkHitVolume> Body;
 	};
 	TArray<FSnapshot> History;
 	double NextAllowedShot = 0.0;

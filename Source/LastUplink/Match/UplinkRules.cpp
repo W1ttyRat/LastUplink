@@ -62,35 +62,24 @@ void UplinkRules::ApplyDamage(float Damage, float& Armour, float& Health)
 	Health = FMath::Max(0.f, Health - (Damage - Soaked));
 }
 
-bool UplinkRules::TraceBody(const FVector& Start, const FVector& End, const FVector& Centre, float HalfHeight, bool& bOutHead, float& OutDistance, const FVector& Prone)
+bool UplinkRules::TraceBody(const FVector& Start, const FVector& End, TConstArrayView<FUplinkHitVolume> Volumes, bool& bOutHead, float& OutDistance)
 {
-	// Sizes fitted to the template mannequin inside a 96 cm half-height capsule
-	constexpr float HeadRadius = 14.f, HeadBelowTop = 22.f;
-	constexpr float BodyRadius = 24.f, BodyAxisBelowTop = 61.f;
-
-	const float Top = Centre.Z + HalfHeight;
-	const float Bottom = Centre.Z - HalfHeight;
-
-	const FVector Ground(Centre.X, Centre.Y, Bottom);
-	const bool bProne = !Prone.IsZero();
-
-	// Lying down, the legs stretch out behind the capsule
-	const FVector Head = bProne ? Ground + Prone * 22.f + FVector(0.f, 0.f, 34.f) : FVector(Centre.X, Centre.Y, Top - HeadBelowTop);
-	const FVector BodyA = bProne ? Ground - Prone * 10.f + FVector(0.f, 0.f, BodyRadius) : Ground + FVector(0.f, 0.f, BodyRadius);
-	const FVector BodyB = bProne ? Ground - Prone * 120.f + FVector(0.f, 0.f, BodyRadius) : FVector(Centre.X, Centre.Y, Top - BodyAxisBelowTop);
-	const FVector OnShotHead = FMath::ClosestPointOnSegment(Head, Start, End);
-	if (FVector::DistSquared(OnShotHead, Head) <= FMath::Square(HeadRadius))
-	{
-		bOutHead = true;
-		OutDistance = FVector::Dist(Start, OnShotHead);
-		return true;
-	}
-
-	FVector OnShot, OnBody;
-	FMath::SegmentDistToSegmentSafe(Start, End, BodyA, BodyB, OnShot, OnBody);
+	bool bHit = false;
 	bOutHead = false;
-	OutDistance = FVector::Dist(Start, OnShot);
-	return FVector::DistSquared(OnShot, OnBody) <= FMath::Square(BodyRadius);
+	OutDistance = UE_MAX_FLT;
+	for (int32 Index = 0; Index < Volumes.Num() && !bOutHead; ++Index)
+	{
+		const FUplinkHitVolume& Volume = Volumes[Index];
+		FVector OnShot, OnBody;
+		FMath::SegmentDistToSegmentSafe(Start, End, Volume.A, Volume.B, OnShot, OnBody);
+		if (FVector::DistSquared(OnShot, OnBody) <= FMath::Square(Volume.Radius))
+		{
+			bHit = true;
+			bOutHead = Index == 0; // the head counts even behind a raised arm
+			OutDistance = FMath::Min(OutDistance, float(FVector::Dist(Start, OnShot)));
+		}
+	}
+	return bHit;
 }
 
 int32 UplinkRules::ConsumeShots(double Now, double DeltaTime, double Interval, double& InOutNextShot, int32 MaxShots)

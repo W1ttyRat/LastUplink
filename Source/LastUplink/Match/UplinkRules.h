@@ -6,6 +6,13 @@
 
 struct FUplinkWeaponStats;
 
+/** A capsule around one part of a player's body */
+struct FUplinkHitVolume
+{
+	FVector A, B;
+	float Radius;
+};
+
 namespace UplinkRules
 {
 	inline constexpr int32 RoundsToWin = 5;
@@ -48,12 +55,8 @@ namespace UplinkRules
 	/** Armour soaks damage before health. */
 	void ApplyDamage(float Damage, float& Armour, float& Health);
 
-	/**
-	 * Tests a shot against a player's hit volume (head sphere and body capsule).
-	 * Centre and HalfHeight describe the collision capsule at the time the shooter saw it.
-	 * Prone is the level direction a lying player faces, or zero for anyone upright.
-	 */
-	bool TraceBody(const FVector& Start, const FVector& End, const FVector& Centre, float HalfHeight, bool& bOutHead, float& OutDistance, const FVector& Prone = FVector::ZeroVector);
+	/** Tests a shot against a player's hit volumes, as they were when the shooter saw them. The first volume is the head. */
+	bool TraceBody(const FVector& Start, const FVector& End, TConstArrayView<FUplinkHitVolume> Volumes, bool& bOutHead, float& OutDistance);
 
 	/** Shots due this frame on a fixed clock, so fire rate does not depend on frame rate. */
 	int32 ConsumeShots(double Now, double DeltaTime, double Interval, double& InOutNextShot, int32 MaxShots);
