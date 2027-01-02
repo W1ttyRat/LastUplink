@@ -1,0 +1,81 @@
+// Checks every map the menu offers: enough spawn points, room to stand, and no view from one team's side to the other's.
+
+#include "Misc/AutomationTest.h"
+
+#if WITH_AUTOMATION_TESTS
+
+#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerStart.h"
+#include "Tests/AutomationCommon.h"
+#include "UplinkCharacter.h"
+#include "UplinkMenu.h"
+
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FUplinkMapsTest, "LastUplink.Maps", EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::ProductFilter)
+
+void FUplinkMapsTest::GetTests(TArray<FString>& OutNames, TArray<FString>& OutCommands) const
+{
+	for (const TCHAR* Map : UUplinkGameInstance::Maps)
+	{
+		OutNames.Add(Map);
+		OutCommands.Add(FString(TEXT("/Game/Uplink/Maps/Lvl_")) + Map);
+	}
+}
+
+bool FUplinkMapsTest::RunTest(const FString& Map)
+{
+	if (!TestTrue("The map opens", AutomationOpenMap(Map)))
+	{
+		return false;
+	}
+	AddCommand(new FFunctionLatentCommand([this]()
+	{
+		UWorld* World = AutomationCommon::GetAnyGameWorld();
+		if (!TestNotNull("World", World))
+		{
+			return true;
+		}
+		// Players may be standing on the starts already
+		FCollisionQueryParams Query;
+		for (TActorIterator<AUplinkCharacter> It(World); It; ++It)
+		{
+			Query.AddIgnoredActor(*It);
+		}
+		TArray<const APlayerStart*> Starts[2];
+		int32 Targets = 0;
+		for (TActorIterator<APlayerStart> It(World); It; ++It)
+		{
+			const FString Tag = It->PlayerStartTag.ToString();
+			const FVector At = It->GetActorLocation();
+			FHitResult Ground;
+			World->LineTraceSingleByChannel(Ground, At, At - FVector(0.f, 0.f, 200.f), ECC_Pawn, Query);
+			TestTrue(It->GetName() + " stands on the ground", Ground.bBlockingHit && FMath::IsNearlyEqual(Ground.Distance, 100.f, 10.f));
+			TestFalse(It->GetName() + " has room to stand", World->OverlapBlockingTestByChannel(At + FVector(0.f, 0.f, 15.f), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(36.f, 96.f), Query));
+			if (Tag == TEXT("Target"))
+			{
+				++Targets;
+			}
+			else
+			{
+				Starts[Tag == TEXT("Team1") ? 1 : 0].Add(*It);
+			}
+		}
+		TestTrue("Practice targets", Targets > 0);
+		TestTrue("At least four starts on each side", FMath::Min(Starts[0].Num(), Starts[1].Num()) >= 4);
+
+		const FVector Eye(0.f, 0.f, 78.f);
+		for (const APlayerStart* A : Starts[0])
+		{
+			for (const APlayerStart* B : Starts[1])
+			{
+				TestTrue(FString::Printf(TEXT("%s is hidden from %s"), *A->GetActorLocation().ToCompactString(), *B->GetActorLocation().ToCompactString()),
+					World->LineTraceTestByChannel(A->GetActorLocation() + Eye, B->GetActorLocation() + Eye, ECC_Visibility, Query));
+			}
+		}
+		return true;
+	}));
+	return true;
+}
+
+#endif

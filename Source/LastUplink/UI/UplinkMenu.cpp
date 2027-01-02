@@ -83,7 +83,7 @@ void UUplinkGameInstance::LoadArena(const FString& Options)
 {
 	// A join still waiting for an answer makes the engine load the map as a client, which is a fatal error
 	GEngine->CancelPending(GetWorld());
-	UGameplayStatics::OpenLevel(this, FName("/Game/Uplink/Maps/Lvl_Arena"), true, Options);
+	UGameplayStatics::OpenLevel(this, FName(FString(TEXT("/Game/Uplink/Maps/Lvl_")) + Maps[Map]), true, Options);
 }
 
 void UUplinkGameInstance::OpenArena(const FString& Options)

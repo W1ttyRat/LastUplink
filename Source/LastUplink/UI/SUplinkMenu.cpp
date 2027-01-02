@@ -10,6 +10,7 @@
 #include "UplinkMenu.h"
 #include "UplinkStyle.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -88,11 +89,7 @@ TSharedRef<SWidget> SUplinkMenu::MakeMainPage(bool bInMatch)
 		: MakeButton(TEXT("Play"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, int32(PlayPage)));
 	PageFocus.Add(First);
 	Add(First);
-	if (!bInMatch)
-	{
-		Add(MakeButton(TEXT("Practice"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("Practice=1")))));
-	}
-	else if (GetInstance() && GetInstance()->IsInSteamLobby())
+	if (bInMatch && GetInstance() && GetInstance()->IsInSteamLobby())
 	{
 		Add(MakeButton(TEXT("Invite friends"), FOnClicked::CreateSP(this, &SUplinkMenu::InviteFriends)));
 	}
@@ -127,6 +124,31 @@ TSharedRef<SWidget> SUplinkMenu::MakePlayPage()
 			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(4.f, 0.f, 0.f, 0.f)[Right]
 		];
 	};
+
+	AddHeading(TEXT("Map"));
+	const TSharedRef<SHorizontalBox> Maps = SNew(SHorizontalBox);
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(UUplinkGameInstance::Maps); ++Index)
+	{
+		Maps->AddSlot().FillWidth(1.f).Padding(Index ? 8.f : 0.f, 0.f, 0.f, 0.f)
+		[
+			SNew(SCheckBox).Style(&UplinkStyle::Option())
+			.IsChecked_Lambda([this, Index]() { return GetInstance() && GetInstance()->Map == Index ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+			.OnCheckStateChanged_Lambda([this, Index](ECheckBoxState)
+			{
+				if (GetInstance())
+				{
+					GetInstance()->Map = Index;
+				}
+			})
+			[
+				SNew(STextBlock).Text(FText::FromString(UUplinkGameInstance::Maps[Index])).Font(UplinkStyle::Bold(18))
+			]
+		];
+	}
+	Items->AddSlot().AutoHeight()[Maps];
+
+	AddHeading(TEXT("Play alone"));
+	Items->AddSlot().AutoHeight()[MakeButton(TEXT("Practice"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("Practice=1"))))];
 
 	AddHeading(TEXT("Host for Steam friends"));
 	if (UUplinkGameInstance::IsSteamRunning())
@@ -170,6 +192,7 @@ TSharedRef<SWidget> SUplinkMenu::MakeControlsPage() const
 		{ TEXT("Jump"), TEXT("Space") },
 		{ TEXT("Sprint"), TEXT("Left Shift") },
 		{ TEXT("Crouch"), TEXT("Left Ctrl or C") },
+		{ TEXT("Lie down"), TEXT("Z") },
 		{ TEXT("Shoot"), TEXT("Left mouse") },
 		{ TEXT("Steady aim"), TEXT("Hold right mouse") },
 		{ TEXT("Look down sights"), TEXT("Tap right mouse") },
@@ -192,7 +215,6 @@ TSharedRef<SWidget> SUplinkMenu::MakeControlsPage() const
 	}
 	return Rows;
 }
-		{ TEXT("Lie down"), TEXT("Z") },
 
 void SUplinkMenu::AddPage(const TCHAR* Title, float Width, const TSharedRef<SWidget>& Content)
 {

@@ -21,6 +21,11 @@ public:
 	/** Problems that happen while a menu is open */
 	TDelegate<void(const FText&)> OnMessage;
 
+	/** Map names as shown in the menu. The level is Lvl_ and the name */
+	static constexpr const TCHAR* Maps[] = { TEXT("Forest"), TEXT("Yard"), TEXT("Arena") };
+	/** The map to host or practise on */
+	int32 Map = 0;
+
 	virtual void Init() override;
 
 	void OpenArena(const FString& Options);
