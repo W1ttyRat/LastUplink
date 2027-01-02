@@ -179,6 +179,10 @@ void AUplinkCharacter::OnRep_Weapons()
 		Ammo.Add(Weapon ? WeaponStats.Last().MagazineSize : 0);
 	}
 	SetSlot(ReplicatedSlot);
+	if (!HasAuthority() && IsLocallyControlled())
+	{
+		ServerSetSlot(Slot); // a switch may have crossed these guns on the way, so settle on one slot
+	}
 }
 
 void AUplinkCharacter::OnRep_Slot()
@@ -207,11 +211,13 @@ void AUplinkCharacter::ApplyWeaponVisuals()
 		Part->DestroyComponent();
 	}
 	GunParts.Reset();
+	CyclingParts.Reset();
 	const TArray<FUplinkWeaponPart> Parts = Weapon->GetParts(PartIds);
 	AttachParts(FirstPersonGun, Parts);
 	AttachParts(ThirdPersonGun, Parts);
 	const FUplinkWeaponPart* Optic = Parts.FindByPredicate([](const FUplinkWeaponPart& Part) { return Part.bOptic; });
 	OpticMount = Optic ? Optic->Mount : NAME_None;
+	bScope = Optic && Optic->ScopeFOV > 0.f;
 	if (Optic)
 	{
 		OpticOffset = Optic->SightOffset;
@@ -245,6 +251,29 @@ void AUplinkCharacter::AttachParts(USkeletalMeshComponent* Gun, const TArray<FUp
 		Component->SetupAttachment(Gun, Part.Mount);
 		Component->RegisterComponent();
 		GunParts.Add(Component);
+		if (!Part.CycleOffset.IsZero() || !Part.CycleTurn.IsZero())
+		{
+			CyclingParts.Add({ Component, Part.CycleOffset, Part.CycleTurn });
+		}
+	}
+}
+
+void AUplinkCharacter::UpdateCycling()
+{
+	// Turn open, pull back, push forward and turn shut, inside the time between two shots
+	const float Phase = (GetWorld()->GetTimeSeconds() - CycleStartTime) * GetStats().FireRate;
+	const auto Pulse = [Phase](float Start, float Open, float Close, float End)
+	{
+		return FMath::SmoothStep(Start, Open, Phase) * (1.f - FMath::SmoothStep(Close, End, Phase));
+	};
+	const float Turn = Pulse(0.2f, 0.32f, 0.75f, 0.87f);
+	const float Slide = Pulse(0.32f, 0.48f, 0.55f, 0.75f);
+	for (const FCyclingPart& Part : CyclingParts)
+	{
+		if (Part.Component.IsValid())
+		{
+			Part.Component->SetRelativeLocationAndRotation(Part.Offset * Slide, Part.Turn * Turn);
+		}
 	}
 }
 
@@ -253,6 +282,7 @@ void AUplinkCharacter::SetSlot(uint8 NewSlot)
 	Slot = NewSlot;
 	ReloadEndTime = 0.0;
 	Bloom = 0.f;
+	CycleStartTime = -100.0;
 	ApplyWeaponVisuals();
 }
 
@@ -521,11 +551,18 @@ void AUplinkCharacter::FireOnce()
 	++ShotSeed;
 
 	// Show the shot now, the host's answer comes later
-	const FVector End = Origin + UplinkRules::Spread(Direction, GetSpreadDegrees(), ShotSeed) * ShotRange;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(UplinkShotPreview), false, this);
-	FHitResult Hit;
-	const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Origin, End, ECC_Visibility, Query);
-	PlayShotEffects(bHit ? Hit.ImpactPoint : End, bHit);
+	TArray<FVector_NetQuantize> Ends;
+	uint16 HitWorld = 0;
+	for (const FVector& Pellet : UplinkRules::PelletDirections(Stats, Direction, GetSpreadDegrees(), ShotSeed))
+	{
+		const FVector End = Origin + Pellet * ShotRange;
+		FHitResult Hit;
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Origin, End, ECC_Visibility, Query);
+		HitWorld |= uint16(bHit) << Ends.Num();
+		Ends.Add(bHit ? Hit.ImpactPoint : End);
+	}
+	PlayShotEffects(Ends, HitWorld);
 
 	if (!HasAuthority())
 	{
@@ -594,7 +631,7 @@ void AUplinkCharacter::ServerFire_Implementation(FVector_NetQuantize10 Origin, F
 
 	const float SpreadNow = GetSpreadDegrees();
 	AddBloom();
-	ResolveShot(bOriginOk ? FVector(Origin) : HostEye, UplinkRules::Spread(FVector(Direction).GetSafeNormal(), SpreadNow, Seed));
+	ResolveShot(bOriginOk ? FVector(Origin) : HostEye, UplinkRules::PelletDirections(GetStats(), FVector(Direction).GetSafeNormal(), SpreadNow, Seed));
 }
 
 void AUplinkCharacter::ClientCorrectAmmo_Implementation(uint8 InSlot, int32 InAmmo)
@@ -629,50 +666,76 @@ AUplinkCharacter::FSnapshot AUplinkCharacter::GetSnapshotAt(double Time) const
 	return MakeSnapshot(Time);
 }
 
-void AUplinkCharacter::ResolveShot(const FVector& Origin, const FVector& Direction)
+void AUplinkCharacter::ResolveShot(const FVector& Origin, const TArray<FVector>& Directions)
 {
-	FVector End = Origin + Direction * ShotRange;
-	FCollisionQueryParams Query(SCENE_QUERY_STAT(UplinkShot), false, this);
-	for (TActorIterator<AUplinkCharacter> It(GetWorld()); It; ++It)
-	{
-		Query.AddIgnoredActor(*It);
-	}
-	FHitResult WorldHit;
-	const bool bHitWorld = GetWorld()->LineTraceSingleByChannel(WorldHit, Origin, End, ECC_Visibility, Query);
-	if (bHitWorld)
-	{
-		End = WorldHit.ImpactPoint;
-	}
-
 	// Rewind enemies to what the shooter saw. The host measures the ping itself, so a client cannot ask for more.
 	const double Now = GetWorld()->GetTimeSeconds();
 	const float Ping = IsLocallyControlled() || !GetPlayerState() ? 0.f : GetPlayerState()->GetPingInMilliseconds() / 1000.f;
 	const double SeenTime = Now - FMath::Clamp(Ping, 0.f, UplinkRules::MaxRewindSeconds);
 
-	AUplinkCharacter* Victim = nullptr;
-	bool bHead = false;
-	float Distance = FVector::Dist(Origin, End);
+	struct FTarget
+	{
+		AUplinkCharacter* Character;
+		FSnapshot Seen;
+		float Damage = 0.f;
+		int32 Hits = 0;
+		int32 HeadHits = 0;
+	};
+	TArray<FTarget> Targets;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(UplinkShot), false, this);
 	for (TActorIterator<AUplinkCharacter> It(GetWorld()); It; ++It)
 	{
-		if (*It == this || !It->IsAlive() || It->Team == Team)
+		Query.AddIgnoredActor(*It);
+		if (*It != this && It->IsAlive() && It->Team != Team) // no friendly fire
 		{
-			continue; // no friendly fire
-		}
-		const FSnapshot Seen = It->GetSnapshotAt(SeenTime);
-		bool bThisHead;
-		float ThisDistance;
-		if (UplinkRules::TraceBody(Origin, End, Seen.Location, Seen.HalfHeight, bThisHead, ThisDistance, Seen.Prone) && ThisDistance < Distance)
-		{
-			Victim = *It;
-			bHead = bThisHead;
-			Distance = ThisDistance;
+			Targets.Add({ *It, It->GetSnapshotAt(SeenTime) });
 		}
 	}
 
-	MulticastShot(Victim ? Origin + Direction * Distance : End, bHitWorld && !Victim);
-	if (Victim)
+	TArray<FVector_NetQuantize> Ends;
+	uint16 HitWorld = 0;
+	for (const FVector& Direction : Directions)
 	{
-		Victim->TakeShot(UplinkRules::ShotDamage(GetStats(), Distance, bHead), this, bHead);
+		FVector End = Origin + Direction * ShotRange;
+		FHitResult WorldHit;
+		const bool bHitWorld = GetWorld()->LineTraceSingleByChannel(WorldHit, Origin, End, ECC_Visibility, Query);
+		if (bHitWorld)
+		{
+			End = WorldHit.ImpactPoint;
+		}
+		FTarget* Victim = nullptr;
+		bool bHead = false;
+		float Distance = FVector::Dist(Origin, End);
+		for (FTarget& Target : Targets)
+		{
+			bool bThisHead;
+			float ThisDistance;
+			if (UplinkRules::TraceBody(Origin, End, Target.Seen.Location, Target.Seen.HalfHeight, bThisHead, ThisDistance, Target.Seen.Prone) && ThisDistance < Distance)
+			{
+				Victim = &Target;
+				bHead = bThisHead;
+				Distance = ThisDistance;
+			}
+		}
+		if (Victim)
+		{
+			Victim->Damage += UplinkRules::ShotDamage(GetStats(), Distance, bHead);
+			++Victim->Hits;
+			Victim->HeadHits += bHead;
+			End = Origin + Direction * Distance;
+		}
+		HitWorld |= uint16(bHitWorld && !Victim) << Ends.Num();
+		Ends.Add(End);
+	}
+
+	MulticastShot(Ends, HitWorld);
+	// One hit per player however many pellets landed, and a headshot if most of them did
+	for (const FTarget& Target : Targets)
+	{
+		if (Target.Hits > 0)
+		{
+			Target.Character->TakeShot(Target.Damage, this, Target.HeadHits * 2 > Target.Hits);
+		}
 	}
 }
 
@@ -699,16 +762,16 @@ void AUplinkCharacter::TakeShot(float Damage, AUplinkCharacter* Shooter, bool bH
 	}
 }
 
-void AUplinkCharacter::MulticastShot_Implementation(FVector_NetQuantize End, bool bHitWorld)
+void AUplinkCharacter::MulticastShot_Implementation(const TArray<FVector_NetQuantize>& Ends, uint16 HitWorld)
 {
 	// The owner already showed its own shot
 	if (!IsLocallyControlled())
 	{
-		PlayShotEffects(End, bHitWorld);
+		PlayShotEffects(Ends, HitWorld);
 	}
 }
 
-void AUplinkCharacter::PlayShotEffects(const FVector& End, bool bHitWorld)
+void AUplinkCharacter::PlayShotEffects(const TArray<FVector_NetQuantize>& Ends, uint16 HitWorld)
 {
 	const UUplinkWeaponData* Weapon = GetWeapon();
 	if (!Weapon || GetNetMode() == NM_DedicatedServer)
@@ -716,6 +779,7 @@ void AUplinkCharacter::PlayShotEffects(const FVector& End, bool bHitWorld)
 		return;
 	}
 	GunKick = 1.f;
+	CycleStartTime = GetWorld()->GetTimeSeconds();
 	const FVector Muzzle = IsLocallyControlled() ? MuzzleFlash->GetComponentLocation() : ThirdPersonGun->GetSocketLocation(FName("Muzzle"));
 	UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound, Muzzle, GetStats().bSuppressed ? SuppressedVolume : 1.f, 1.f, 0.f, ShotAttenuation);
 	if (!GetStats().bSuppressed)
@@ -723,14 +787,17 @@ void AUplinkCharacter::PlayShotEffects(const FVector& End, bool bHitWorld)
 		MuzzleFlash->SetVisibility(true);
 		FlashEndTime = GetWorld()->GetTimeSeconds() + 0.04;
 	}
-	const FVector Line = End - Muzzle;
-	if (Line.SizeSquared() > FMath::Square(150.f))
+	for (int32 Pellet = 0; Pellet < Ends.Num(); ++Pellet)
 	{
-		SpawnBox(Muzzle + Line * 0.5f, Line.Rotation(), FVector(Line.Size(), 1.f, 1.f), TracerMaterial, 0.05f);
-	}
-	if (bHitWorld)
-	{
-		SpawnBox(End, Line.Rotation(), FVector(4.f), ImpactMaterial, 10.f);
+		const FVector Line = Ends[Pellet] - Muzzle;
+		if (Line.SizeSquared() > FMath::Square(150.f))
+		{
+			SpawnBox(Muzzle + Line * 0.5f, Line.Rotation(), FVector(Line.Size(), 1.f, 1.f), TracerMaterial, 0.05f);
+		}
+		if (HitWorld & (1 << Pellet))
+		{
+			SpawnBox(Ends[Pellet], Line.Rotation(), FVector(4.f), ImpactMaterial, 10.f);
+		}
 	}
 }
 
@@ -846,6 +913,7 @@ void AUplinkCharacter::Tick(float DeltaTime)
 	UpdateStance(DeltaTime);
 	UpdateSteps(DeltaTime);
 	UpdateReload();
+	UpdateCycling();
 	GunKick = FMath::FInterpTo(GunKick, 0.f, DeltaTime, 14.f);
 	const float AimSpeed = 1.f / FMath::Max(GetStats().AimSeconds, 0.01f);
 	const bool bFocused = IsAiming() || (Movement()->bWantsToAim && !IsReloading());
@@ -921,6 +989,10 @@ void AUplinkCharacter::UpdateViewmodel(const FMinimalViewInfo& View)
 	if (!Weapon)
 	{
 		return;
+	}
+	if (GetFirstPersonMesh()->GetVisibleFlag() == IsInScope())
+	{
+		GetFirstPersonMesh()->SetVisibility(!IsInScope(), true);
 	}
 	// The gun points along its own Y axis, so turn that onto the view direction. Aiming puts the sights exactly on the view axis.
 	const FQuat GunToView = FRotator(0.f, -90.f, 0.f).Quaternion();

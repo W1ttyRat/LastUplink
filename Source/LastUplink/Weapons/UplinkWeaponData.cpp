@@ -17,7 +17,7 @@ FString FUplinkWeaponPart::Describe() const
 	}
 	if (bOptic)
 	{
-		Effects.Add(TEXT("Clear sight"));
+		Effects.Add(ScopeFOV > 0.f ? TEXT("Magnified") : TEXT("Clear sight"));
 	}
 	const auto Add = [&Effects](const TCHAR* Name, float Scale)
 	{
@@ -32,6 +32,7 @@ FString FUplinkWeaponPart::Describe() const
 	Add(TEXT("Reload time"), ReloadTimeScale);
 	Add(TEXT("Magazine"), MagazineScale);
 	Add(TEXT("Range"), RangeScale);
+	Add(TEXT("Pellet spread"), PelletSpreadScale);
 	return FString::Join(Effects, TEXT(", "));
 }
 
@@ -69,7 +70,12 @@ FUplinkWeaponStats UUplinkWeaponData::GetStats(const TArray<FName>& Chosen) cons
 		Result.ReloadSeconds *= Part.ReloadTimeScale;
 		Result.FalloffStart *= Part.RangeScale;
 		Result.FalloffEnd *= Part.RangeScale;
+		Result.PelletSpread *= Part.PelletSpreadScale;
 		Result.bSuppressed |= Part.bSuppressor;
+		if (Part.ScopeFOV > 0.f)
+		{
+			Result.AimFOV = Part.ScopeFOV;
+		}
 		Magazine *= Part.MagazineScale;
 	}
 	Result.MagazineSize = FMath::Max(1, FMath::RoundToInt(Magazine));

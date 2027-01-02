@@ -24,6 +24,9 @@ struct FUplinkWeaponStats
 	UPROPERTY(EditAnywhere, meta = (ClampMin = "0.1")) float FireRate = 6.f;
 	UPROPERTY(EditAnywhere) bool bAutomatic = false;
 	UPROPERTY(EditAnywhere) int32 MagazineSize = 12;
+	/** More than one for a shotgun. Damage is per pellet, and they fly inside a cone with this half angle in degrees */
+	UPROPERTY(EditAnywhere, meta = (ClampMin = "1", ClampMax = "16")) int32 Pellets = 1;
+	UPROPERTY(EditAnywhere) float PelletSpread = 0.f;
 	UPROPERTY(EditAnywhere) float ReloadSeconds = 1.6f;
 
 	/** Distances in cm */
@@ -70,12 +73,19 @@ struct FUplinkWeaponPart
 	UPROPERTY(EditAnywhere) float ReloadTimeScale = 1.f;
 	UPROPERTY(EditAnywhere) float MagazineScale = 1.f;
 	UPROPERTY(EditAnywhere) float RangeScale = 1.f;
+	UPROPERTY(EditAnywhere) float PelletSpreadScale = 1.f;
 	UPROPERTY(EditAnywhere) bool bSuppressor = false;
 
 	/** An optic replaces the gun's own aiming point with this one, measured from the mount */
 	UPROPERTY(EditAnywhere) bool bOptic = false;
 	UPROPERTY(EditAnywhere) FVector SightOffset = FVector::ZeroVector;
 	UPROPERTY(EditAnywhere) float EyeRelief = 20.f;
+	/** Field of view through a magnified scope, 0 for an optic without magnification */
+	UPROPERTY(EditAnywhere) float ScopeFOV = 0.f;
+
+	/** How a pump or bolt moves between shots, in cm and degrees from where it rests */
+	UPROPERTY(EditAnywhere) FVector CycleOffset = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere) FRotator CycleTurn = FRotator::ZeroRotator;
 
 	/** The mesh name, used to save a choice and send it to the host */
 	FName GetId() const;

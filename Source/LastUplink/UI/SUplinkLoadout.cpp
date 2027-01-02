@@ -179,7 +179,8 @@ void SUplinkLoadout::Construct(const FArguments& Args)
 	Picture->InitAutoFormat(AUplinkGunPreview::Width, AUplinkGunPreview::Height);
 
 	const TSharedRef<SHorizontalBox> Tabs = SNew(SHorizontalBox);
-	for (const TCHAR* Path : { TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle"), TEXT("/Game/Uplink/Weapons/DA_Pistol.DA_Pistol") })
+	for (const TCHAR* Path : { TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle"), TEXT("/Game/Uplink/Weapons/DA_Shotgun.DA_Shotgun"),
+		TEXT("/Game/Uplink/Weapons/DA_Sniper.DA_Sniper"), TEXT("/Game/Uplink/Weapons/DA_Pistol.DA_Pistol") })
 	{
 		UUplinkWeaponData* Data = LoadObject<UUplinkWeaponData>(nullptr, Path);
 		if (!ensure(Data))

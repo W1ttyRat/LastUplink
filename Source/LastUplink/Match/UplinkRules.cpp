@@ -31,6 +31,17 @@ uint8 UplinkRules::NextGear(uint8 Gear, int32 Team, int32 Winner)
 	return Team == Winner ? 0 : FMath::Min<uint8>(Gear + 1, MaxGear);
 }
 
+int32 UplinkRules::Gamble(int32 Current, int32 NumGuns, float Roll)
+{
+	const int32 Others = NumGuns - 1;
+	if (Roll < BustChance || Others < 1)
+	{
+		return INDEX_NONE;
+	}
+	const int32 Pick = FMath::Min(FMath::FloorToInt32((Roll - BustChance) / (1.f - BustChance) * Others), Others - 1);
+	return Pick < Current ? Pick : Pick + 1;
+}
+
 float UplinkRules::ShotDamage(const FUplinkWeaponStats& Stats, float Distance, bool bHead)
 {
 	const float Falloff = FMath::GetMappedRangeValueClamped(
@@ -94,6 +105,17 @@ int32 UplinkRules::ConsumeShots(double Now, double DeltaTime, double Interval, d
 FVector UplinkRules::Spread(const FVector& Direction, float HalfAngleDegrees, int32 Seed)
 {
 	return FRandomStream(Seed).VRandCone(Direction, FMath::DegreesToRadians(HalfAngleDegrees));
+}
+
+TArray<FVector> UplinkRules::PelletDirections(const FUplinkWeaponStats& Stats, const FVector& Direction, float HalfAngleDegrees, int32 Seed)
+{
+	TArray<FVector> Result = { Spread(Direction, HalfAngleDegrees, Seed) };
+	const FRandomStream Random(Seed ^ 0x5bd1e995); // not the numbers that moved the aim
+	while (Result.Num() < Stats.Pellets)
+	{
+		Result.Add(Random.VRandCone(Result[0], FMath::DegreesToRadians(Stats.PelletSpread)));
+	}
+	return Result;
 }
 
 float UplinkRules::SpreadDegrees(const FUplinkWeaponStats& Stats, float MoveAlpha, float Bloom, float FocusAlpha, float AimAlpha)

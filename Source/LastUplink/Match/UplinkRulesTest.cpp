@@ -105,7 +105,8 @@ bool FUplinkTimeToKillTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkPartsTest, "LastUplink.Weapons.Parts", UplinkTestFlags)
 bool FUplinkPartsTest::RunTest(const FString&)
 {
-	for (const TCHAR* Path : { TEXT("/Game/Uplink/Weapons/DA_Pistol.DA_Pistol"), TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle") })
+	for (const TCHAR* Path : { TEXT("/Game/Uplink/Weapons/DA_Pistol.DA_Pistol"), TEXT("/Game/Uplink/Weapons/DA_Rifle.DA_Rifle"),
+		TEXT("/Game/Uplink/Weapons/DA_Shotgun.DA_Shotgun"), TEXT("/Game/Uplink/Weapons/DA_Sniper.DA_Sniper") })
 	{
 		const UUplinkWeaponData* Weapon = LoadObject<UUplinkWeaponData>(nullptr, Path);
 		if (!TestNotNull(Path, Weapon) || !TestNotNull("Gun mesh", Weapon->Mesh.Get()))
@@ -120,7 +121,7 @@ bool FUplinkPartsTest::RunTest(const FString&)
 			const FString Name = Option.GetId().ToString();
 			TestFalse(Name + " has a mesh and its own id", Option.GetId().IsNone() || Everything.Contains(Option.GetId()));
 			TestTrue(Name + " fits a mount", Weapon->Mesh->GetRefSkeleton().FindBoneIndex(Option.Mount) != INDEX_NONE);
-			const TArray<float> Less = { Option.RecoilScale, Option.HipSpreadScale, Option.AimTimeScale, Option.ReloadTimeScale, 1.f / Option.MagazineScale, 1.f / Option.RangeScale };
+			const TArray<float> Less = { Option.RecoilScale, Option.HipSpreadScale, Option.AimTimeScale, Option.ReloadTimeScale, 1.f / Option.MagazineScale, 1.f / Option.RangeScale, Option.PelletSpreadScale };
 			TestTrue(Name + " has an upside", Option.bSuppressor || Option.bOptic || FMath::Min<float>(Less) < 1.f);
 			TestTrue(Name + " has a downside", FMath::Max<float>(Less) > 1.f);
 			Everything.Add(Option.GetId());
@@ -134,6 +135,121 @@ bool FUplinkPartsTest::RunTest(const FString&)
 		}
 		TestEqual("One part per mount", Mounts.Num(), Parts.Num());
 	}
+	return true;
+}
+
+// How many of a shotgun's pellets land on a standing player, on average over many shots
+static float CountPellets(const FUplinkWeaponStats& Stats, float Distance)
+{
+	constexpr int32 Shots = 200;
+	const FVector Eye(0.f, 0.f, 120.f);
+	int32 Hits = 0;
+	for (int32 Seed = 0; Seed < Shots; ++Seed)
+	{
+		for (const FVector& Pellet : PelletDirections(Stats, FVector::XAxisVector, Stats.AimSpread, Seed))
+		{
+			bool bHead;
+			float HitDistance;
+			Hits += TraceBody(Eye, Eye + Pellet * 20000.f, FVector(Distance, 0.f, 96.f), 96.f, bHead, HitDistance);
+		}
+	}
+	return float(Hits) / Shots;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkPelletTest, "LastUplink.Rules.Pellets", UplinkTestFlags)
+bool FUplinkPelletTest::RunTest(const FString&)
+{
+	const FVector Forward = FVector::XAxisVector;
+	FUplinkWeaponStats Stats;
+	TestEqual("A bullet is one pellet", PelletDirections(Stats, Forward, 2.f, 7).Num(), 1);
+	TestTrue("A bullet goes where it always did", PelletDirections(Stats, Forward, 2.f, 7)[0].Equals(Spread(Forward, 2.f, 7)));
+
+	Stats.Pellets = 9;
+	Stats.PelletSpread = 3.f;
+	bool bInside = true, bSame = true, bApart = true;
+	for (int32 Seed = 0; Seed < 200; ++Seed)
+	{
+		const TArray<FVector> Pellets = PelletDirections(Stats, Forward, 1.f, Seed);
+		const TArray<FVector> Again = PelletDirections(Stats, Forward, 1.f, Seed);
+		TestEqual("Pellets per shot", Pellets.Num(), 9);
+		for (int32 Index = 0; Index < Pellets.Num(); ++Index)
+		{
+			bSame &= Pellets[Index].Equals(Again[Index]);
+			bInside &= (Pellets[Index] | Pellets[0]) >= FMath::Cos(FMath::DegreesToRadians(3.01f));
+			bApart &= Index == 0 || !Pellets[Index].Equals(Pellets[Index - 1], 1.e-5);
+		}
+	}
+	TestTrue("Client and host get the same pellets", bSame);
+	TestTrue("Pellets stay in their cone", bInside);
+	TestTrue("Pellets do not fly on top of each other", bApart);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkShotgunTest, "LastUplink.Weapons.Shotgun", UplinkTestFlags)
+bool FUplinkShotgunTest::RunTest(const FString&)
+{
+	const UUplinkWeaponData* Weapon = LoadObject<UUplinkWeaponData>(nullptr, TEXT("/Game/Uplink/Weapons/DA_Shotgun.DA_Shotgun"));
+	if (!TestNotNull("Shotgun", Weapon))
+	{
+		return false;
+	}
+	const FUplinkWeaponStats& Stats = Weapon->Stats;
+	const auto AverageDamage = [&Stats](float Distance) { return CountPellets(Stats, Distance) * ShotDamage(Stats, Distance, false); };
+	AddInfo(FString::Printf(TEXT("Average body damage at 3, 8, 15 and 30 m: %.0f, %.0f, %.0f, %.0f"), AverageDamage(300.f), AverageDamage(800.f), AverageDamage(1500.f), AverageDamage(3000.f)));
+	TestTrue("One shot kills up close", AverageDamage(300.f) >= MaxHealth);
+	TestTrue("But not through armour", Stats.Pellets * Stats.Damage < MaxHealth + GearArmour);
+	TestTrue("Takes more than one shot at 8 m", AverageDamage(800.f) < MaxHealth);
+	TestTrue("Weak at 30 m", AverageDamage(3000.f) < 15.f);
+	TestTrue("Time for the pump", Stats.FireRate <= 1.5f && !Stats.bAutomatic);
+	TestTrue("The pump moves", Weapon->Parts.ContainsByPredicate([](const FUplinkWeaponPart& Part) { return !Part.CycleOffset.IsZero(); }));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkSniperTest, "LastUplink.Weapons.Sniper", UplinkTestFlags)
+bool FUplinkSniperTest::RunTest(const FString&)
+{
+	const UUplinkWeaponData* Weapon = LoadObject<UUplinkWeaponData>(nullptr, TEXT("/Game/Uplink/Weapons/DA_Sniper.DA_Sniper"));
+	if (!TestNotNull("Sniper rifle", Weapon))
+	{
+		return false;
+	}
+	const FUplinkWeaponStats Stats = Weapon->GetStats({});
+	TestTrue("A headshot kills through all armour at any range", ShotDamage(Stats, 20000.f, true) >= MaxHealth + GearArmour + GambleArmour);
+	TestTrue("One body shot does not kill", ShotDamage(Stats, 0.f, false) < MaxHealth);
+	TestTrue("Two do, at any range", 2.f * ShotDamage(Stats, 20000.f, false) >= MaxHealth);
+	TestTrue("Slow bolt", Stats.FireRate <= 1.f && !Stats.bAutomatic);
+	TestTrue("The scope magnifies", Stats.AimFOV < 30.f);
+	TestTrue("Exact when still and scoped", SpreadDegrees(Stats, 0.f, 0.f, 1.f, 1.f) < 0.05f);
+	TestTrue("Poor from the hip", SpreadDegrees(Stats, 0.f, 0.f, 0.f, 0.f) >= 3.f);
+	TestTrue("The bolt moves", Weapon->Parts.ContainsByPredicate([](const FUplinkWeaponPart& Part) { return !Part.CycleOffset.IsZero() && !Part.CycleTurn.IsZero(); }));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkGambleTest, "LastUplink.Rules.Gamble", UplinkTestFlags)
+bool FUplinkGambleTest::RunTest(const FString&)
+{
+	constexpr int32 Guns = 3, Rolls = 1200;
+	for (int32 Current = 0; Current < Guns; ++Current)
+	{
+		int32 Count[Guns] = {}, Busts = 0;
+		for (int32 Roll = 0; Roll < Rolls; ++Roll)
+		{
+			const int32 Gun = Gamble(Current, Guns, (Roll + 0.5f) / Rolls);
+			if (Gun == INDEX_NONE)
+			{
+				++Busts;
+			}
+			else if (TestTrue("A gun from the list", Gun >= 0 && Gun < Guns))
+			{
+				++Count[Gun];
+			}
+		}
+		TestEqual("Never the same gun", Count[Current], 0);
+		TestEqual("The shown chance of a bust", Busts, FMath::RoundToInt(BustChance * Rolls));
+		TestTrue("The others are equally likely", FMath::Abs(Count[(Current + 1) % Guns] - Count[(Current + 2) % Guns]) <= 1);
+		TestTrue("The highest roll is still a gun", Gamble(Current, Guns, 1.f) != INDEX_NONE && Gamble(Current, Guns, 1.f) < Guns);
+	}
+	TestEqual("With a single gun there is nothing to win", Gamble(0, 1, 0.9f), INDEX_NONE);
 	return true;
 }
 

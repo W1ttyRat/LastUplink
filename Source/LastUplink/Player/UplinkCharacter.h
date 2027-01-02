@@ -34,9 +34,13 @@ public:
 	float GetArmour() const { return Armour; }
 	uint8 GetTeam() const { return Team; }
 	const UUplinkWeaponData* GetWeapon() const;
+	/** The best gun carried, whichever is in hand */
+	const UUplinkWeaponData* GetMainWeapon() const { return Weapons.IsEmpty() ? nullptr : Weapons.Last(); }
 	/** The current gun's stats with its parts */
 	const FUplinkWeaponStats& GetStats() const;
 	bool HasOptic() const { return !OpticMount.IsNone(); }
+	/** Looking through a magnified scope, which covers the screen and hides the gun */
+	bool IsInScope() const { return bScope && AimAlpha > 0.9f; }
 	int32 GetAmmo() const { return Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0; }
 	bool IsReloading() const { return ReloadEndTime > 0.0; }
 	/** Also right for other players, whose machines do not know when a reload ends */
@@ -101,6 +105,15 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<UPointLightComponent> MuzzleFlash;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> GunParts;
+	/** A pump or bolt, in both views */
+	struct FCyclingPart
+	{
+		TWeakObjectPtr<UStaticMeshComponent> Component;
+		FVector Offset;
+		FRotator Turn;
+	};
+	TArray<FCyclingPart> CyclingParts;
+	double CycleStartTime = -100.0;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Health) float Health = 100.f;
 	UPROPERTY(Replicated) float Armour = 0.f;
@@ -160,6 +173,7 @@ private:
 	FName OpticMount;
 	FVector OpticOffset = FVector::ZeroVector;
 	float OpticRelief = 0.f;
+	bool bScope = false;
 
 	UUplinkMovementComponent* Movement() const;
 	bool CanShootNow() const;
@@ -169,6 +183,7 @@ private:
 	void AttachParts(USkeletalMeshComponent* Gun, const TArray<FUplinkWeaponPart>& Parts);
 	void StandUp();
 	void UpdateReload();
+	void UpdateCycling();
 	void UpdateFiring(float DeltaTime);
 	void UpdateRecoil(float DeltaTime);
 	float GetEyeHeight() const;
@@ -183,16 +198,17 @@ private:
 	void UpdateViewmodel(const FMinimalViewInfo& View);
 
 	FSnapshot GetSnapshotAt(double Time) const;
-	void ResolveShot(const FVector& Origin, const FVector& Direction);
+	void ResolveShot(const FVector& Origin, const TArray<FVector>& Directions);
 	void TakeShot(float Damage, AUplinkCharacter* Shooter, bool bHead);
 	void Die(AUplinkCharacter* Killer = nullptr, bool bHead = false);
 	void ShowDeath();
-	void PlayShotEffects(const FVector& End, bool bHitWorld);
+	/** One end per pellet. Bit N of HitWorld is set if pellet N hit the level */
+	void PlayShotEffects(const TArray<FVector_NetQuantize>& Ends, uint16 HitWorld);
 	void SpawnBox(const FVector& Location, const FRotator& Rotation, const FVector& SizeCm, UMaterialInterface* Material, float Life) const;
 
 	UFUNCTION(Server, Reliable) void ServerFire(FVector_NetQuantize10 Origin, FVector_NetQuantizeNormal Direction, int32 Seed);
 	UFUNCTION(Server, Reliable) void ServerReload();
 	UFUNCTION(Server, Reliable) void ServerSetSlot(uint8 NewSlot);
 	UFUNCTION(Client, Reliable) void ClientCorrectAmmo(uint8 InSlot, int32 InAmmo);
-	UFUNCTION(NetMulticast, Unreliable) void MulticastShot(FVector_NetQuantize End, bool bHitWorld);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastShot(const TArray<FVector_NetQuantize>& Ends, uint16 HitWorld);
 };

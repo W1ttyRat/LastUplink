@@ -15,6 +15,10 @@ namespace UplinkRules
 	inline constexpr float GearArmour = 50.f;
 	inline constexpr float MaxRewindSeconds = 0.25f;
 
+	/** The gamble: lose the dealt gun for the round, or get another one and this much extra armour */
+	inline constexpr float BustChance = 0.25f;
+	inline constexpr float GambleArmour = 25.f;
+
 	inline constexpr float FreezeSeconds = 5.f;
 	inline constexpr float RoundSeconds = 90.f;
 	inline constexpr float RoundEndSeconds = 4.f;
@@ -28,6 +32,9 @@ namespace UplinkRules
 
 	/** Losers go up one gear level, winners drop to zero, a draw changes nothing. */
 	uint8 NextGear(uint8 Gear, int32 Team, int32 Winner);
+
+	/** The gun a gamble gives instead of Current, or INDEX_NONE for a bust. Roll is 0 to 1. */
+	int32 Gamble(int32 Current, int32 NumGuns, float Roll);
 
 	float ShotDamage(const FUplinkWeaponStats& Stats, float Distance, bool bHead);
 
@@ -49,4 +56,7 @@ namespace UplinkRules
 	float SpreadDegrees(const FUplinkWeaponStats& Stats, float MoveAlpha, float Bloom, float FocusAlpha, float AimAlpha);
 
 	FVector Spread(const FVector& Direction, float HalfAngleDegrees, int32 Seed);
+
+	/** Where every pellet of one shot goes. The first goes where a single bullet would, the rest around it. */
+	TArray<FVector> PelletDirections(const FUplinkWeaponStats& Stats, const FVector& Direction, float HalfAngleDegrees, int32 Seed);
 }
