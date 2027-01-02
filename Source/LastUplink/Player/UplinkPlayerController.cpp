@@ -63,7 +63,7 @@ void AUplinkPlayerController::ServerSetParts_Implementation(const TArray<FName>&
 {
 	AUplinkPlayerState* State = GetPlayerState<AUplinkPlayerState>();
 	const AUplinkGameState* GS = GetWorld()->GetGameState<AUplinkGameState>();
-	if (!State || !GS || PartIds.Num() > 32) // far more than there are mounts
+	if (!State || !GS || PartIds.Num() > 64) // more than all guns have mounts together
 	{
 		return;
 	}
