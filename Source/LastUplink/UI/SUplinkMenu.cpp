@@ -5,6 +5,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Styling/CoreStyle.h"
 #include "SUplinkLoadout.h"
+#include "SUplinkSettings.h"
 #include "UplinkMenu.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -27,6 +28,7 @@ void SUplinkMenu::Construct(const FArguments& Args)
 	{
 		Add(MakeButton(TEXT("Resume"), FOnClicked::CreateLambda([this]() { OnResume.ExecuteIfBound(); return FReply::Handled(); })));
 		Add(MakeButton(TEXT("Loadout"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 1)));
+		Add(MakeButton(TEXT("Settings"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 2)));
 		if (GetInstance() && GetInstance()->IsInSteamLobby())
 		{
 			Add(MakeButton(TEXT("Invite friends"), FOnClicked::CreateSP(this, &SUplinkMenu::InviteFriends)));
@@ -37,6 +39,7 @@ void SUplinkMenu::Construct(const FArguments& Args)
 	{
 		Add(MakeButton(TEXT("Practice"), FOnClicked::CreateSP(this, &SUplinkMenu::OpenArena, FString(TEXT("Practice=1")))));
 		Add(MakeButton(TEXT("Loadout"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 1)));
+		Add(MakeButton(TEXT("Settings"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 2)));
 		if (UUplinkGameInstance::IsSteamRunning())
 		{
 			Add(MakeButton(TEXT("Host 1v1 on Steam"), FOnClicked::CreateSP(this, &SUplinkMenu::HostOnSteam, 1)));
@@ -85,6 +88,18 @@ void SUplinkMenu::Construct(const FArguments& Args)
 						.Font(FCoreStyle::GetDefaultFontStyle("Regular", 13))
 					]
 					+ SVerticalBox::Slot().AutoHeight().Padding(12.f, 6.f)
+					[
+						MakeButton(TEXT("Back"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 0))
+					]
+				]
+			]
+			+ SWidgetSwitcher::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(1040.f)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[SNew(SUplinkSettings).Owner(Args._Owner)]
+					+ SVerticalBox::Slot().AutoHeight().Padding(12.f, 12.f)
 					[
 						MakeButton(TEXT("Back"), FOnClicked::CreateSP(this, &SUplinkMenu::ShowPage, 0))
 					]

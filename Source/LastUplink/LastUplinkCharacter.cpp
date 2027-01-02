@@ -60,7 +60,7 @@ void ALastUplinkCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 
 		// Looking/Aiming
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ALastUplinkCharacter::LookInput);
-		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ALastUplinkCharacter::LookInput);
+		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ALastUplinkCharacter::MouseLookInput);
 	}
 	else
 	{

@@ -20,6 +20,7 @@
 #include "UplinkMovementComponent.h"
 #include "UplinkPlayerController.h"
 #include "UplinkRules.h"
+#include "UplinkSettings.h"
 #include "UplinkWeaponData.h"
 
 namespace
@@ -303,6 +304,13 @@ void AUplinkCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	}
 }
 
+void AUplinkCharacter::MouseLookInput(const FInputActionValue& Value)
+{
+	const UUplinkSettings& Settings = UUplinkSettings::Get();
+	const FVector2D Look = Value.Get<FVector2D>() * Settings.MouseSensitivity * FMath::Lerp(1.f, Settings.AimSensitivity, AimAlpha);
+	DoAim(Look.X, Settings.bInvertMouseY ? -Look.Y : Look.Y);
+}
+
 void AUplinkCharacter::DoAim(float Yaw, float Pitch)
 {
 	if (!IsAlive())
@@ -310,8 +318,7 @@ void AUplinkCharacter::DoAim(float Yaw, float Pitch)
 		return;
 	}
 	// Keep the crosshair speed on screen the same while zoomed in
-	const float HipFOV = GetFirstPersonCameraComponent()->FieldOfView;
-	const float Scale = FMath::Tan(FMath::DegreesToRadians(GetAimedFOV(HipFOV) / 2.f)) / FMath::Tan(FMath::DegreesToRadians(HipFOV / 2.f));
+	const float Scale = FMath::Tan(FMath::DegreesToRadians(GetAimedFOV() / 2.f)) / FMath::Tan(FMath::DegreesToRadians(GetHipFOV() / 2.f));
 	Super::DoAim(Yaw * Scale, Pitch * Scale);
 }
 
@@ -819,7 +826,7 @@ void AUplinkCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
 	Super::CalcCamera(DeltaTime, OutResult);
 
-	OutResult.FOV = GetAimedFOV(OutResult.FOV);
+	OutResult.FOV = GetAimedFOV();
 	// Also for a teammate we are watching, so every view is first person
 	if (IsAlive())
 	{
@@ -827,8 +834,14 @@ void AUplinkCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	}
 }
 
-float AUplinkCharacter::GetAimedFOV(float HipFOV) const
+float AUplinkCharacter::GetHipFOV()
 {
+	return FMath::Clamp(UUplinkSettings::Get().FieldOfView, UUplinkSettings::MinFOV, UUplinkSettings::MaxFOV);
+}
+
+float AUplinkCharacter::GetAimedFOV() const
+{
+	const float HipFOV = GetHipFOV();
 	const float Focused = HipFOV * FMath::Lerp(1.f, FocusFOVScale, FocusAlpha);
 	return GetWeapon() ? FMath::Lerp(Focused, GetStats().AimFOV, FMath::SmoothStep(0.f, 1.f, AimAlpha)) : HipFOV;
 }

@@ -3,6 +3,7 @@
 #include "Misc/AutomationTest.h"
 #include "Engine/SkeletalMesh.h"
 #include "SUplinkMenu.h"
+#include "SUplinkSettings.h"
 #include "UplinkRules.h"
 #include "UplinkWeaponData.h"
 
@@ -25,6 +26,18 @@ bool FUplinkRoundTest::RunTest(const FString&)
 	TestEqual("Team 1 wins", Winner, 1);
 	TestTrue("Both wiped out", IsEliminated(0, 0, Winner));
 	TestEqual("Nobody wins", Winner, Draw);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUplinkSettingsStepTest, "LastUplink.Menu.SettingsStep", UplinkTestFlags)
+bool FUplinkSettingsStepTest::RunTest(const FString&)
+{
+	TestEqual("Next", SUplinkSettings::Step(1, 1, 4), 2);
+	TestEqual("Past the end", SUplinkSettings::Step(3, 1, 4), 0);
+	TestEqual("Before the start", SUplinkSettings::Step(0, -1, 4), 3);
+	TestEqual("Next from a custom value", SUplinkSettings::Step(INDEX_NONE, 1, 4), 0);
+	TestEqual("Previous from a custom value", SUplinkSettings::Step(INDEX_NONE, -1, 4), 3);
+	TestEqual("Next from above the list", SUplinkSettings::Step(4, 1, 4), 0);
 	return true;
 }
 

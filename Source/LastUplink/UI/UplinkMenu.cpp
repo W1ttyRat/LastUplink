@@ -11,6 +11,7 @@
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystem.h"
 #include "SUplinkMenu.h"
+#include "UplinkSettings.h"
 
 static const TCHAR* const IpDriver = TEXT("/Script/OnlineSubsystemUtils.IpNetDriver");
 static const TCHAR* const SteamDriver = TEXT("/Script/SteamSockets.SteamSocketsNetDriver");
@@ -213,6 +214,7 @@ void AUplinkMenuController::BeginPlay()
 	Viewport->AddViewportWidgetContent(Menu.ToSharedRef(), 10);
 	SetShowMouseCursor(true);
 	SetInputMode(FInputModeUIOnly());
+	UUplinkSettings::Get().ApplyVolume(GetWorld());
 }
 
 void AUplinkMenuController::EndPlay(const EEndPlayReason::Type Reason)

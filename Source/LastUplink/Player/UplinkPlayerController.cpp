@@ -13,6 +13,7 @@
 #include "UplinkCharacter.h"
 #include "UplinkGameState.h"
 #include "UplinkPlayerState.h"
+#include "UplinkSettings.h"
 
 void AUplinkPlayerController::SetupInputComponent()
 {
@@ -30,6 +31,7 @@ void AUplinkPlayerController::BeginPlay()
 		SetShowMouseCursor(false);
 		SetInputMode(FInputModeGameOnly());
 		ServerSetParts(SUplinkLoadout::Load());
+		UUplinkSettings::Get().ApplyVolume(GetWorld());
 	}
 }
 

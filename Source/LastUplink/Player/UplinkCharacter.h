@@ -77,6 +77,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<USoundAttenuation> StepAttenuation;
 
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void MouseLookInput(const FInputActionValue& Value) override;
 	virtual void DoAim(float Yaw, float Pitch) override;
 	virtual void DoMove(float Right, float Forward) override;
 	virtual void DoJumpStart() override;
@@ -156,7 +157,8 @@ private:
 	void FireOnce();
 	void AddBloom();
 	bool IsFiringPaused() const;
-	float GetAimedFOV(float HipFOV) const;
+	static float GetHipFOV();
+	float GetAimedFOV() const;
 	void UpdateViewmodel(const FMinimalViewInfo& View);
 
 	FSnapshot GetSnapshotAt(double Time) const;
