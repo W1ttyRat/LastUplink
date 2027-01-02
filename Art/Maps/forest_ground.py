@@ -2,11 +2,12 @@
 
 import math
 
-HALF_X, HALF_Y = 3800, 2800  # the playable area
+HALF_X, HALF_Y = 7600, 5600  # the playable area
 
 
 def _hills(x, y):
-    return 45 * math.sin(x / 430 + 1.3) * math.cos(y / 390 + .4) + 30 * math.sin((x + y) / 260 + 2.1) + 9 * math.sin(x / 95) * math.sin(y / 110 + 1)
+    # The first, widest hills break up the long views
+    return 130 * math.sin(x / 1500 + .6) * math.cos(y / 1250 + .9) + 45 * math.sin(x / 430 + 1.3) * math.cos(y / 390 + .4) + 30 * math.sin((x + y) / 260 + 2.1) + 9 * math.sin(x / 95) * math.sin(y / 110 + 1)
 
 
 def height(x, y):
