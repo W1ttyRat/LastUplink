@@ -4,9 +4,11 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "GameFramework/GameUserSettings.h"
 #include "Interfaces/OnlineExternalUIInterface.h"
 #include "Kismet/GameplayStatics.h"
 #include "LastUplink.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Online/OnlineSessionNames.h"
 #include "OnlineSessionSettings.h"
 #include "OnlineSubsystem.h"
@@ -19,6 +21,16 @@ static const TCHAR* const SteamDriver = TEXT("/Script/SteamSockets.SteamSocketsN
 void UUplinkGameInstance::Init()
 {
 	Super::Init();
+
+	// The engine deletes a settings file without its version number at startup, and the loadout and mouse settings are in the same file
+	int32 Version;
+	if (!GConfig->GetInt(TEXT("/Script/Engine.GameUserSettings"), TEXT("Version"), Version, GGameUserSettingsIni))
+	{
+		UGameUserSettings* Video = GEngine->GetGameUserSettings();
+		Video->ValidateSettings();
+		Video->SaveSettings();
+	}
+
 	GEngine->OnNetworkFailure().AddWeakLambda(this, [this](UWorld* World, UNetDriver*, ENetworkFailure::Type, const FString& Error)
 	{
 		// A refused join has no world yet
