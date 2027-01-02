@@ -39,6 +39,9 @@ public:
 	bool HasOptic() const { return !OpticMount.IsNone(); }
 	int32 GetAmmo() const { return Ammo.IsValidIndex(Slot) ? Ammo[Slot] : 0; }
 	bool IsReloading() const { return ReloadEndTime > 0.0; }
+	/** Also right for other players, whose machines do not know when a reload ends */
+	bool IsReloadShown() const { return GetLocalRole() == ROLE_SimulatedProxy ? bReplicatedReloading : IsReloading(); }
+	float GetGunKick() const { return GunKick; }
 	bool IsAiming() const;
 	float GetAimAlpha() const { return AimAlpha; }
 	float GetSpreadDegrees() const;
@@ -56,9 +59,9 @@ public:
 	void ToggleProne();
 	bool IsProne() const;
 
+	virtual void PostInitializeComponents() override;
 	virtual void Tick(float DeltaTime) override;
 	virtual FVector GetPawnViewLocation() const override;
-	virtual FRotator GetBaseAimRotation() const override;
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
@@ -72,6 +75,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Input") TObjectPtr<UInputAction> SwitchAction;
 	UPROPERTY(EditDefaultsOnly, Category = "Input") TObjectPtr<UInputAction> SprintAction;
 	UPROPERTY(EditDefaultsOnly, Category = "Input") TObjectPtr<UInputAction> CrouchAction;
+
+	/** Replace the normal body and arms on the forest map */
+	UPROPERTY(EditDefaultsOnly, Category = "Outfit") TObjectPtr<USkeletalMesh> GhillieBody;
+	UPROPERTY(EditDefaultsOnly, Category = "Outfit") TObjectPtr<USkeletalMesh> GhillieArms;
+	/** The armbands of each team */
+	UPROPERTY(EditDefaultsOnly, Category = "Outfit") TArray<TObjectPtr<UMaterialInterface>> TeamMaterials;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UStaticMesh> BoxMesh;
 	UPROPERTY(EditDefaultsOnly, Category = "Effects") TObjectPtr<UMaterialInterface> TracerMaterial;
@@ -95,15 +104,17 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_Health) float Health = 100.f;
 	UPROPERTY(Replicated) float Armour = 0.f;
-	UPROPERTY(Replicated) uint8 Team = 0;
+	UPROPERTY(ReplicatedUsing = OnRep_Team) uint8 Team = 0;
 	UPROPERTY(ReplicatedUsing = OnRep_Weapons) TArray<TObjectPtr<UUplinkWeaponData>> Weapons;
 	/** Ids of the chosen parts, for every gun together */
 	UPROPERTY(ReplicatedUsing = OnRep_Weapons) TArray<FName> PartIds;
 	UPROPERTY(ReplicatedUsing = OnRep_Slot) uint8 ReplicatedSlot = 0;
 	UPROPERTY(Replicated) bool bReplicatedAiming = false;
 	UPROPERTY(Replicated) bool bReplicatedProne = false;
+	UPROPERTY(Replicated) bool bReplicatedReloading = false;
 
 	UFUNCTION() void OnRep_Health();
+	UFUNCTION() void OnRep_Team();
 	UFUNCTION() void OnRep_Weapons();
 	UFUNCTION() void OnRep_Slot();
 
@@ -122,7 +133,6 @@ private:
 	FVector2D RecoilToApply = FVector2D::ZeroVector; // yaw, pitch
 	float RecoilToRecover = 0.f;
 	float LastPitch = 0.f;
-	float GunKick = 0.f;
 	float ReloadAlpha = 0.f;
 	FTransform IdleGrip;
 
@@ -143,9 +153,9 @@ private:
 
 	float AimAlpha = 0.f;
 	float FocusAlpha = 0.f;
+	float GunKick = 0.f;
 	double FlashEndTime = 0.0;
 	bool bDeathShown = false;
-	bool bProneShown = false;
 	float StepDistance = 0.f;
 	FName OpticMount;
 	FVector OpticOffset = FVector::ZeroVector;
@@ -155,6 +165,7 @@ private:
 	bool CanShootNow() const;
 	void SetSlot(uint8 NewSlot);
 	void ApplyWeaponVisuals();
+	void PlayArms(UAnimSequenceBase* Clip, bool bLoop, float Seconds = 0.f) const;
 	void AttachParts(USkeletalMeshComponent* Gun, const TArray<FUplinkWeaponPart>& Parts);
 	void StandUp();
 	void UpdateReload();

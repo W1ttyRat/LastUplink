@@ -99,7 +99,10 @@ public:
 	UPROPERTY(EditAnywhere) TArray<FUplinkWeaponPart> Options;
 	/** Arms pose while holding the gun */
 	UPROPERTY(EditAnywhere) TObjectPtr<UAnimSequenceBase> IdleAnim;
-	UPROPERTY(EditAnywhere) TSubclassOf<UAnimInstance> ThirdPersonAnim;
+	/** Eight directions each, ahead first and then clockwise */
+	UPROPERTY(EditAnywhere) TArray<TObjectPtr<UAnimSequenceBase>> WalkAnims;
+	UPROPERTY(EditAnywhere) TArray<TObjectPtr<UAnimSequenceBase>> JogAnims;
+	UPROPERTY(EditAnywhere) TObjectPtr<UAnimSequenceBase> FallAnim;
 	UPROPERTY(EditAnywhere) TObjectPtr<UAnimSequenceBase> ReloadAnim;
 	UPROPERTY(EditAnywhere) TObjectPtr<USoundBase> FireSound;
 
