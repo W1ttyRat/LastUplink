@@ -45,24 +45,37 @@ AUplinkGunPreview::AUplinkGunPreview()
 	Backdrop->SetRelativeScale3D(FVector(10.f));
 	Isolate(Backdrop);
 
-	Camera = CreateDefaultSubobject<USceneCaptureComponent2D>("Camera");
-	Camera->SetupAttachment(RootComponent);
-	Camera->FOVAngle = CameraFOV;
-	Camera->CaptureSource = SCS_FinalColorLDR;
-	Camera->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
-	Camera->bCaptureEveryFrame = false;
-	Camera->bCaptureOnMovement = false;
-	Camera->bAlwaysPersistRenderingState = true; // for smooth edges
-	// The same picture in every level
-	Camera->ShowFlags.SetAtmosphere(false);
-	Camera->ShowFlags.SetFog(false);
-	Camera->ShowFlags.SetSkyLighting(false);
-	Camera->ShowFlags.SetLumenGlobalIllumination(false);
-	Camera->ShowFlags.SetLumenReflections(false);
-	Camera->PostProcessSettings.bOverride_AutoExposureMethod = true;
-	Camera->PostProcessSettings.AutoExposureMethod = AEM_Manual;
-	Camera->PostProcessSettings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
-	Camera->PostProcessSettings.AutoExposureApplyPhysicalCameraExposure = false;
+	SinglePart = CreateDefaultSubobject<UStaticMeshComponent>("SinglePart");
+	SinglePart->SetupAttachment(RootComponent);
+	Isolate(SinglePart);
+	SinglePart->SetVisibility(false);
+
+	const auto AddCamera = [this](const TCHAR* Name)
+	{
+		USceneCaptureComponent2D* Made = CreateDefaultSubobject<USceneCaptureComponent2D>(Name);
+		Made->SetupAttachment(RootComponent);
+		Made->FOVAngle = CameraFOV;
+		Made->CaptureSource = SCS_FinalColorLDR;
+		Made->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
+		Made->bCaptureEveryFrame = false;
+		Made->bCaptureOnMovement = false;
+		Made->bAlwaysPersistRenderingState = true; // for smooth edges, and the exposure is wrong without it
+		// The same picture in every level
+		Made->ShowFlags.SetAtmosphere(false);
+		Made->ShowFlags.SetFog(false);
+		Made->ShowFlags.SetSkyLighting(false);
+		Made->ShowFlags.SetLumenGlobalIllumination(false);
+		Made->ShowFlags.SetLumenReflections(false);
+		Made->PostProcessSettings.bOverride_AutoExposureMethod = true;
+		Made->PostProcessSettings.AutoExposureMethod = AEM_Manual;
+		Made->PostProcessSettings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+		Made->PostProcessSettings.AutoExposureApplyPhysicalCameraExposure = false;
+		return Made;
+	};
+	Camera = AddCamera(TEXT("Camera"));
+	PartCamera = AddCamera(TEXT("PartCamera"));
+	PartCamera->ShowOnlyComponent(SinglePart);
+	PartCamera->ShowOnlyComponent(Backdrop);
 
 	const auto AddLight = [this](const TCHAR* Name, const FVector& Location, float Candelas, float Size)
 	{
@@ -139,6 +152,26 @@ void AUplinkGunPreview::Film(UTextureRenderTarget2D* Target)
 {
 	Camera->TextureTarget = Target;
 	Camera->CaptureSceneDeferred();
+}
+
+void AUplinkGunPreview::FilmPart(UStaticMesh* Mesh, FName Mount, UTextureRenderTarget2D* Target)
+{
+	// Turned more than the gun, to show its shape
+	const FTransform Pose = Body->GetSocketTransform(Mount, RTS_Component) * FTransform(FRotator(0.f, -35.f, 0.f));
+	SinglePart->SetStaticMesh(Mesh);
+	SinglePart->SetRelativeTransform(Pose);
+	const FBox Box = Mesh->GetBoundingBox().TransformBy(Pose);
+	SinglePart->SetRelativeLocation(Pose.GetLocation() - Box.GetCenter());
+
+	const FVector Size = Box.GetSize();
+	const float HalfWidth = 0.55f * FMath::Max(Size.Y, Size.Z * Target->SizeX / Target->SizeY);
+	PartCamera->SetRelativeLocation(FVector(-0.5f * Size.X - HalfWidth / FMath::Tan(FMath::DegreesToRadians(CameraFOV * 0.5f)), 0.f, 0.f));
+	PartCamera->TextureTarget = Target;
+	PartCamera->bCameraCutThisFrame = true; // or the last part shows through
+	// Only visible now, so it is not in the picture of the gun
+	SinglePart->SetVisibility(true);
+	PartCamera->CaptureScene();
+	SinglePart->SetVisibility(false);
 }
 
 FVector2D AUplinkGunPreview::Project(const FVector& Location) const

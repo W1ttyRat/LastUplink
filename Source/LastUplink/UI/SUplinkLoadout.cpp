@@ -27,6 +27,17 @@ namespace
 		return Mount == "Optic" || Mount == "Muzzle";
 	}
 
+	/** An image from a scene capture, whose alpha channel is not filled in */
+	class SOpaqueImage : public SImage
+	{
+	public:
+		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Clip, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override
+		{
+			FSlateDrawElement::MakeBox(Out, Layer, Geometry.ToPaintGeometry(), GetImageAttribute().Get(), ESlateDrawEffect::IgnoreTextureAlpha);
+			return Layer;
+		}
+	};
+
 	/** The picture of the gun, with a line from each button to its part. Clicking a part is the same as clicking its button, dragging turns the gun. */
 	class SGunView : public SLeafWidget
 	{
@@ -264,6 +275,12 @@ void SUplinkLoadout::Tick(const FGeometry& Geometry, const double Time, const fl
 	if (Preview.IsValid())
 	{
 		Preview->Film(Picture.Get());
+		// One per frame, and a few rounds because sharp textures take a moment to load
+		if (PicturesDrawn < PartPictures.Num() * 30)
+		{
+			const FPartPicture& Next = *PartPictures[PicturesDrawn++ % PartPictures.Num()];
+			Preview->FilmPart(Next.Mesh, Mount, Next.Target.Get());
+		}
 	}
 }
 
@@ -334,6 +351,8 @@ void SUplinkLoadout::ShowMount(FName NewMount)
 	Mount = NewMount;
 	Hovered.Reset();
 	Choices.Reset();
+	PartPictures.Reset();
+	PicturesDrawn = 0;
 	const TSharedRef<SVerticalBox> Options = SNew(SVerticalBox);
 	const auto Add = [&](const FUplinkWeaponPart* Option)
 	{
@@ -359,22 +378,46 @@ FText SUplinkLoadout::GetPartName(FName ForMount, const FUplinkWeaponPart* Optio
 	return Option ? Option->DisplayName : FText::FromString(bHasStandard ? TEXT("Standard") : TEXT("None"));
 }
 
+TSharedRef<SWidget> SUplinkLoadout::MakePartPicture(UStaticMesh* Mesh)
+{
+	const TSharedRef<SBox> Box = SNew(SBox).WidthOverride(112.f).HeightOverride(56.f);
+	if (Mesh)
+	{
+		const TSharedRef<FPartPicture> Part = PartPictures.Add_GetRef(MakeShared<FPartPicture>());
+		Part->Mesh = Mesh;
+		// Larger than on screen, for smooth edges
+		Part->Target.Reset(NewObject<UTextureRenderTarget2D>());
+		Part->Target->RenderTargetFormat = RTF_RGBA8_SRGB;
+		Part->Target->ClearColor = FLinearColor::Black;
+		Part->Target->InitAutoFormat(448, 224);
+		Part->Brush.SetResourceObject(Part->Target.Get());
+		Box->SetContent(SNew(SOpaqueImage).Image(&Part->Brush));
+	}
+	return Box;
+}
+
 TSharedRef<SWidget> SUplinkLoadout::MakeOption(const FUplinkWeaponPart* Option)
 {
 	const FName Id = Option ? Option->GetId() : NAME_None;
+	const FUplinkWeaponPart* Shown = Option ? Option : Gun->Parts.FindByPredicate([this](const FUplinkWeaponPart& Part) { return Part.Mount == Mount; });
 	return SNew(SCheckBox).Style(&UplinkStyle::Option())
 		.IsChecked_Lambda([this, Option]() { return Find(Mount) == Option ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 		.OnCheckStateChanged_Lambda([this, Id](ECheckBoxState) { Choose(Id); })
 		[
-			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 12.f, 0.f)[MakePartPicture(Shown ? Shown->Mesh : nullptr)]
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
-				SNew(STextBlock).Text(GetPartName(Mount, Option)).Font(UplinkStyle::Bold(15))
-			]
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SNew(STextBlock).Text(FText::FromString(Option ? Option->Describe() : TEXT("No changes")))
-				.Font(UplinkStyle::Regular(12)).ColorAndOpacity(UplinkStyle::Dim).AutoWrapText(true)
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Text(GetPartName(Mount, Option)).Font(UplinkStyle::Bold(15))
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Text(FText::FromString(Option ? Option->Describe() : TEXT("No changes")))
+					.Font(UplinkStyle::Regular(12)).ColorAndOpacity(UplinkStyle::Dim).AutoWrapText(true)
+				]
 			]
 		];
 }

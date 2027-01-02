@@ -4,12 +4,14 @@
 
 #include "CoreMinimal.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Styling/SlateBrush.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/SCompoundWidget.h"
 
 class APlayerController;
 class AUplinkGunPreview;
 class SBox;
+class UStaticMesh;
 class UUplinkWeaponData;
 struct FUplinkWeaponPart;
 struct FUplinkWeaponStats;
@@ -38,6 +40,15 @@ private:
 	TSharedPtr<SBox> OptionBox;
 	/** The options of the open mount */
 	TArray<TPair<FName, TSharedRef<SWidget>>> Choices;
+	/** Pictures of those options, drawn in turn */
+	struct FPartPicture
+	{
+		UStaticMesh* Mesh;
+		TStrongObjectPtr<UTextureRenderTarget2D> Target;
+		FSlateBrush Brush;
+	};
+	TArray<TSharedRef<FPartPicture>> PartPictures;
+	int32 PicturesDrawn = 0;
 	/** The option under the mouse or with keyboard focus, None for the standard part. The stat bars show what it would change */
 	TOptional<FName> Hovered;
 	TWeakObjectPtr<AUplinkGunPreview> Preview;
@@ -53,6 +64,8 @@ private:
 	FText GetPartName(FName ForMount, const FUplinkWeaponPart* Option) const;
 	/** The chosen part, or null for the one the gun comes with */
 	const FUplinkWeaponPart* Find(FName ForMount) const;
+	/** A picture of the part alone, empty without a mesh */
+	TSharedRef<SWidget> MakePartPicture(UStaticMesh* Mesh);
 	/** One choice for the open mount. Option is null for the part the gun comes with */
 	TSharedRef<SWidget> MakeOption(const FUplinkWeaponPart* Option);
 	/** A bar for one stat. */

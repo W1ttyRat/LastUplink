@@ -8,6 +8,7 @@
 
 class USceneCaptureComponent2D;
 class USkeletalMeshComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 class UTextureRenderTarget2D;
 class UUplinkWeaponData;
@@ -28,6 +29,8 @@ public:
 	void Turn(float Degrees);
 	/** Draws the next picture into the target */
 	void Film(UTextureRenderTarget2D* Target);
+	/** Draws one part alone into the target, turned the way it sits on the gun */
+	void FilmPart(UStaticMesh* Mesh, FName Mount, UTextureRenderTarget2D* Target);
 	/** Where the part on a mount is in the picture, 0 to 1. Only a point if there is no part. */
 	FBox2D GetPartArea(FName Mount) const;
 
@@ -35,6 +38,9 @@ private:
 	UPROPERTY() TObjectPtr<USkeletalMeshComponent> Body;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Backdrop;
 	UPROPERTY() TObjectPtr<USceneCaptureComponent2D> Camera;
+	/** For the pictures of single parts */
+	UPROPERTY() TObjectPtr<USceneCaptureComponent2D> PartCamera;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> SinglePart;
 	UPROPERTY() TMap<FName, TObjectPtr<UStaticMeshComponent>> Parts;
 
 	FTransform Home;
